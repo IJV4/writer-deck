@@ -52,6 +52,83 @@ class TestFileManagerSave:
         assert (tmp_path / "test-doc.txt").read_text() == "Version 2"
 
 
+class TestSaveAutosaveOrdering:
+    @staticmethod
+    def _doc(text):
+        doc = Document(text)
+        doc.name = "d"
+        doc.dirty = True
+        return doc
+
+    @staticmethod
+    def _record(monkeypatch, fail_on=None):
+        import writerdeck.utils.file_manager as fmod
+
+        real = fmod.atomic_write_text
+        calls = []
+
+        def wrapper(path, content):
+            calls.append((path, content))
+            real(path, content)
+            if fail_on is not None and path == fail_on:
+                raise OSError("dir fsync failed")
+
+        monkeypatch.setattr(fmod, "atomic_write_text", wrapper)
+        return calls
+
+    def test_save_rewrites_existing_autosave_before_main_file(self, tmp_path, monkeypatch):
+        fm = FileManager(tmp_path)
+        autosave = tmp_path / "d.autosave"
+        autosave.write_text("old")
+        calls = self._record(monkeypatch)
+        fm.save(self._doc("new"))
+        assert calls == [(autosave, "new"), (tmp_path / "d.txt", "new")]
+        assert not autosave.exists()
+
+    def test_save_without_autosave_writes_once(self, tmp_path, monkeypatch):
+        fm = FileManager(tmp_path)
+        calls = self._record(monkeypatch)
+        fm.save(self._doc("new"))
+        assert calls == [(tmp_path / "d.txt", "new")]
+
+    def _setup_stale(self, tmp_path):
+        fm = FileManager(tmp_path)
+        (tmp_path / "d.txt").write_text("v1")
+        (tmp_path / "d.autosave").write_text("v2-old")
+        return fm
+
+    def _fresh_load(self, tmp_path):
+        doc = Document()
+        FileManager(tmp_path).load("d", doc)
+        return doc
+
+    def test_crash_before_autosave_unlink_does_not_resurrect_old_text(self, tmp_path, monkeypatch):
+        from pathlib import Path
+
+        fm = self._setup_stale(tmp_path)
+        autosave = tmp_path / "d.autosave"
+        real_unlink = Path.unlink
+
+        def failing_unlink(self, *a, **k):
+            if self == autosave:
+                raise OSError("unlink failed")
+            return real_unlink(self, *a, **k)
+
+        monkeypatch.setattr(Path, "unlink", failing_unlink)
+        with pytest.raises(OSError):
+            fm.save(self._doc("v3"))
+        monkeypatch.undo()
+        assert self._fresh_load(tmp_path).text == "v3"
+
+    def test_dir_fsync_failure_on_main_write_does_not_resurrect_old_text(self, tmp_path, monkeypatch):
+        fm = self._setup_stale(tmp_path)
+        self._record(monkeypatch, fail_on=tmp_path / "d.txt")
+        with pytest.raises(OSError):
+            fm.save(self._doc("v3"))
+        monkeypatch.undo()
+        assert self._fresh_load(tmp_path).text == "v3"
+
+
 class TestFileManagerLoad:
     def test_load_from_txt(self, tmp_path):
         fm = FileManager(tmp_path)
@@ -80,7 +157,6 @@ class TestFileManagerLoad:
         fm = FileManager(tmp_path)
         autosave_path = tmp_path / "my-doc.autosave"
         autosave_path.write_text("Autosave version")
-        time.sleep(0.05)
         (tmp_path / "my-doc.txt").write_text("Saved version")
         doc = Document()
         fm.load("my-doc", doc)

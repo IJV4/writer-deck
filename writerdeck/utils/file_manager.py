@@ -66,12 +66,17 @@ class FileManager:
     def save(self, doc: Document) -> Path:
         path = self._doc_save_path(doc)
         path.parent.mkdir(parents=True, exist_ok=True)
-        atomic_write_text(path, doc.text)
+        autosave_path = self._autosave_path(doc.name)
+        text = doc.text
+        # Rewrite an existing autosave with the saved text first, so that if a
+        # crash or failed fsync leaves it behind it is never older than main.
+        if autosave_path.exists():
+            atomic_write_text(autosave_path, text)
+        atomic_write_text(path, text)
         # Remember the suffix we just wrote so subsequent saves/autosaves stay
         # on it (a new .md doc must not fork into a .txt on its second save).
         doc.loaded_suffix = path.suffix
         # Remove autosave file on explicit save
-        autosave_path = self._autosave_path(doc.name)
         if autosave_path.exists():
             autosave_path.unlink()
         doc.mark_saved()
@@ -87,8 +92,9 @@ class FileManager:
         doc.loaded_suffix = path.suffix
 
         # Recovery: any autosave that exists wins, whatever the mtimes say.
-        # save() deletes the autosave, so one that survives was written after
-        # the last explicit save; mtimes are unreliable (the Pi has no RTC).
+        # save() rewrites an existing autosave with the saved text before
+        # writing the main file, so an autosave on disk is never older than
+        # the main file; mtimes are not used because the Pi has no RTC.
         if autosave_path.exists():
             text = autosave_path.read_text(encoding="utf-8")
             doc.load(text, name)
