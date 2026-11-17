@@ -1,0 +1,52 @@
+{
+  "distraction_free/100": {
+    "p50_ms": 2.468,
+    "p95_ms": 2.612,
+    "max_ms": 2.866
+  },
+  "distraction_free/2000": {
+    "p50_ms": 7.708,
+    "p95_ms": 8.128,
+    "max_ms": 11.29
+  },
+  "distraction_free/10000": {
+    "p50_ms": 38.756,
+    "p95_ms": 39.653,
+    "max_ms": 44.083
+  },
+  "dashboard/100": {
+    "p50_ms": 2.278,
+    "p95_ms": 2.473,
+    "max_ms": 2.647
+  },
+  "dashboard/2000": {
+    "p50_ms": 7.409,
+    "p95_ms": 7.82,
+    "max_ms": 13.858
+  },
+  "dashboard/10000": {
+    "p50_ms": 33.513,
+    "p95_ms": 34.258,
+    "max_ms": 39.267
+  },
+  "typewriter/100": {
+    "p50_ms": 2.367,
+    "p95_ms": 2.7,
+    "max_ms": 4.004
+  },
+  "typewriter/2000": {
+    "p50_ms": 7.903,
+    "p95_ms": 8.378,
+    "max_ms": 10.921
+  },
+  "typewriter/10000": {
+    "p50_ms": 31.37,
+    "p95_ms": 32.022,
+    "max_ms": 34.99
+  },
+  "distraction_free/long-line": {
+    "p50_ms": 2.142,
+    "p95_ms": 2.326,
+    "max_ms": 2.452
+  }
+}
