@@ -270,7 +270,7 @@ writer-deck/
 │       ├── platform.py         # Pi vs desktop detection
 │       ├── power.py            # PiSugar battery
 │       └── file_manager.py     # Save, load, autosave
-├── tests/                      # 200+ pytest tests
+├── tests/                      # 900+ pytest tests
 └── lib/waveshare_epd/          # Waveshare driver (vendored)
 ```
 
@@ -278,4 +278,11 @@ writer-deck/
 
 ## License
 
-MIT
+The software is licensed under the GNU General Public License v3.0 or later
+(GPL-3.0-or-later); see [LICENSE](LICENSE).
+
+Copyright (C) 2026 Ismael Julian
+
+Third-party parts keep their own licenses; see
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The `hardware/` directory (CAD files)
+is not yet licensed.

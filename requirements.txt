@@ -1,5 +1,5 @@
-Pillow>=10.0.0
-PyYAML>=6.0
+Pillow==12.1.1
+PyYAML==6.0.3
 # Pi-only hardware deps (installed explicitly by setup.sh on Pi)
 # evdev>=1.7.0  — installed by setup.sh
 # spidev>=3.5   — installed by setup.sh

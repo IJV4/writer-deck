@@ -103,7 +103,7 @@ fi
 # 6. Install PiSugar daemon
 echo "[6/11] Installing PiSugar power manager..."
 if ! systemctl is-active --quiet pisugar-server 2>/dev/null; then
-    curl -sL http://cdn.pisugar.com/release/pisugar-power-manager.sh | sudo bash || \
+    curl -sL https://cdn.pisugar.com/release/pisugar-power-manager.sh | sudo bash || \
         echo "  Warning: PiSugar install failed (OK if no PiSugar hardware)"
 fi
 

@@ -21,7 +21,7 @@ Opt-in via `enable_perf_metrics: true` in `config.yaml` (must be set on the file
 release's `config.yaml` symlink actually resolves to — see the deploy note in the root `CLAUDE.md`,
 it's easy to edit the wrong path). When enabled, `App` wraps `wrap_lines`, `render_frame`, `render_image`, and
 `driver_display` in `perf.time(...)` and logs a `PerfMetrics summary` (p50/p95/max per stage) to the
-log every 30s. This is how the four-layer performance investigation documented in `IMPROVEMENTS.md`
+log every 30s. This is how the four-layer performance investigation documented in `docs/history/IMPROVEMENTS.md`
 (2026-07-11 section) was actually diagnosed on real hardware rather than guessed at.
 
 #### Platform and power (`writerdeck/utils/platform.py`, `writerdeck/utils/power.py`)
