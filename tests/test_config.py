@@ -507,3 +507,15 @@ class TestFontPersistence:
         cfg = Config({"font_family": "Hack"})
         cfg.set_runtime("font_family", "Courier")
         assert cfg.font_family == "Courier"
+
+    def test_font_listing_failure_does_not_break_config_load(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        save_ui_state({"font_family": "Anything"})
+
+        def boom() -> list[str]:
+            raise OSError("scan failed")
+
+        monkeypatch.setattr("writerdeck.display.fonts.list_available_fonts", boom)
+        root = _root_with_user_config(tmp_path, {})
+        assert load_config(root).font_family == "Hack"

@@ -243,7 +243,14 @@ def _apply_ui_state(data: dict[str, Any]) -> None:
     from writerdeck.display.fonts import list_available_fonts
 
     family = load_ui_state().get("font_family")
-    if isinstance(family, str) and family in list_available_fonts():
+    if not isinstance(family, str):
+        return
+    try:
+        installed = family in list_available_fonts()
+    except Exception as exc:  # optional convenience must never stop boot
+        logger.warning("Config: could not list fonts (%s) — keeping configured font", exc)
+        return
+    if installed:
         data["font_family"] = family
 
 

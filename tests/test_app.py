@@ -318,6 +318,14 @@ class TestOverlayDispatch:
         assert app._config._data["font_family"] == "Courier"
         assert app._status.current == "Could not save font choice"
 
+    def test_empty_mode_order_falls_back_to_default_modes(self, tmp_path):
+        app = _make_app_with(tmp_path, {"mode_order": []})
+        assert [m.name for m in app._modes] == ["distraction_free", "dashboard", "typewriter"]
+
+    def test_unknown_only_mode_order_falls_back_to_default_modes(self, tmp_path):
+        app = _make_app_with(tmp_path, {"mode_order": ["nonsense"]})
+        assert [m.name for m in app._modes] == ["distraction_free", "dashboard", "typewriter"]
+
     def test_handle_overlay_result_find(self, tmp_path):
         app = self._make_app(tmp_path)
         app._doc.load("hello world hello", "test")

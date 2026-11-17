@@ -182,7 +182,11 @@ class App:
             "dashboard": DashboardMode(font_family=font, font_size=size),
             "typewriter": TypewriterMode(font_family=font, font_size=size),
         }
-        return [mode_map[name] for name in self._config.mode_order if name in mode_map]
+        modes = [mode_map[name] for name in self._config.mode_order if name in mode_map]
+        if not modes:
+            logger.warning("mode_order has no known modes — using defaults")
+            modes = [mode_map["distraction_free"], mode_map["dashboard"], mode_map["typewriter"]]
+        return modes
 
     def run(self) -> None:
         self._running = True
