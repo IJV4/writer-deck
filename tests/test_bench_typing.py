@@ -20,3 +20,13 @@ def test_compare_ignores_noise_under_two_ms():
     base = {"distraction_free/100": {"p50_ms": 0.5, "p95_ms": 1.0}}
     now = {"distraction_free/100": {"p50_ms": 0.6, "p95_ms": 2.5}}
     assert compare(base, now, tolerance=0.25) == []
+
+
+def test_compare_fails_when_baseline_case_is_missing():
+    base = {"distraction_free/100": {"p50_ms": 0.5, "p95_ms": 1.0}}
+    assert compare(base, {}, tolerance=0.25) == ["distraction_free/100"]
+
+
+def test_compare_ignores_case_not_in_baseline():
+    now = {"distraction_free/100": {"p50_ms": 0.5, "p95_ms": 1.0}}
+    assert compare({}, now, tolerance=0.25) == []

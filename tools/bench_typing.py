@@ -33,11 +33,13 @@ MIN_ABS_REGRESSION_MS = 2.0
 
 
 def compare(baseline: dict, current: dict, tolerance: float) -> list[str]:
-    """Case keys whose p95 regressed beyond tolerance and by more than 2 ms."""
+    """Case keys that failed: p95 regressed beyond tolerance and by more than
+    2 ms, or the case is in the baseline but missing from the current run."""
     regressed = []
     for key, base in baseline.items():
         cur = current.get(key)
         if cur is None:
+            regressed.append(key)
             continue
         b, c = base["p95_ms"], cur["p95_ms"]
         if c > b * (1 + tolerance) and c - b > MIN_ABS_REGRESSION_MS:
@@ -131,7 +133,12 @@ def main() -> int:
     if args.compare:
         baseline = json.loads(Path(args.compare).read_text())
         bad = compare(baseline, results, args.tolerance)
+        for key in results.keys() - baseline.keys():
+            print(f"WARNING: case not in baseline: {key}")
         for key in bad:
+            if key not in results:
+                print(f"MISSING {key}")
+                continue
             print(f"REGRESSION {key}: p95 {baseline[key]['p95_ms']:.3f} -> "
                   f"{results[key]['p95_ms']:.3f} ms")
         return 1 if bad else 0
