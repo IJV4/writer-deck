@@ -37,6 +37,9 @@ class FilePickerOverlay(Overlay):
         # Text input shared by new_folder and rename modes
         self._text_input = ""
 
+        # One-shot message shown under the prompt; any next key clears it
+        self._error = ""
+
         # Target document path for rename / delete / move
         self._action_target = ""
 
@@ -93,6 +96,7 @@ class FilePickerOverlay(Overlay):
     # ------------------------------------------------------------------
 
     def handle_input(self, action: KeyAction, char: str) -> Any | None:
+        self._error = ""
         if self._mode == "new_folder":
             return self._handle_new_folder(action, char)
         if self._mode == "rename":
@@ -202,7 +206,11 @@ class FilePickerOverlay(Overlay):
                 parent = str(Path(old_name).parent)
                 new_name = f"{parent}/{new_stem}" if parent != "." else new_stem
                 if new_name != old_name:
-                    self._rename_cb(old_name, new_name)
+                    try:
+                        self._rename_cb(old_name, new_name)
+                    except FileExistsError:
+                        self._error = "Name already exists"
+                        return None
                     self._mode = "normal"
                     self._text_input = ""
                     self._refresh_entries()
@@ -261,11 +269,16 @@ class FilePickerOverlay(Overlay):
                 source = self._action_target
                 source_stem = Path(source).name
                 new_name = f"{self._move_dest}/{source_stem}" if self._move_dest else source_stem
-                self._mode = "normal"
                 if new_name != source:
-                    self._rename_cb(source, new_name)
+                    try:
+                        self._rename_cb(source, new_name)
+                    except FileExistsError:
+                        self._error = "Name already exists"
+                        return None
+                    self._mode = "normal"
                     self._refresh_entries()
                     return {"renamed": {"from": source, "to": new_name}}
+                self._mode = "normal"
                 return None
             if name == "..":
                 parent = Path(self._move_dest).parent
@@ -348,6 +361,10 @@ class FilePickerOverlay(Overlay):
                 lines.append(f"{prefix}{label}")
             lines.append("")
             lines.append("Enter: open  N: folder  R: rename  D: delete  M: move  Esc: cancel")
+
+        if self._error:
+            lines.append("")
+            lines.append(self._error)
 
         return RenderFrame(
             text_lines=lines,

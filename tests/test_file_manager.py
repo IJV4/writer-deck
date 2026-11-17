@@ -607,3 +607,40 @@ class TestFileManagerNewDocumentName:
         (tmp_path / f"{base}-3.txt").write_text("")
         name = fm.new_document_name()
         assert name == f"{base}-4"
+
+
+class TestRenameNoOverwrite:
+    def test_rename_refuses_existing_target(self, tmp_path):
+        fm = FileManager(tmp_path)
+        (tmp_path / "a.txt").write_text("A")
+        (tmp_path / "b.txt").write_text("B")
+        with pytest.raises(FileExistsError):
+            fm.rename("a", "b")
+        assert (tmp_path / "b.txt").read_text() == "B"
+        assert (tmp_path / "a.txt").read_text() == "A"
+
+    def test_rename_refuses_target_under_other_suffix(self, tmp_path):
+        fm = FileManager(tmp_path)
+        (tmp_path / "draft.txt").write_text("D")
+        (tmp_path / "notes.md").write_text("N")
+        with pytest.raises(FileExistsError):
+            fm.rename("draft", "notes")
+        assert (tmp_path / "draft.txt").exists()
+        assert (tmp_path / "notes.md").read_text() == "N"
+
+    def test_rename_to_free_name_still_works(self, tmp_path):
+        fm = FileManager(tmp_path)
+        (tmp_path / "a.txt").write_text("A")
+        fm.rename("a", "c")
+        assert (tmp_path / "c.txt").read_text() == "A"
+
+    def test_exists_any_suffix(self, tmp_path):
+        fm = FileManager(tmp_path)
+        (tmp_path / "x.md").write_text("")
+        assert fm.exists("x") is True
+        assert fm.exists("y") is False
+
+    def test_exists_rejects_traversal(self, tmp_path):
+        fm = FileManager(tmp_path)
+        with pytest.raises(ValueError):
+            fm.exists("../outside")

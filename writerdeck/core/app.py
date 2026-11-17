@@ -425,8 +425,8 @@ class App:
         if self._overlay is not None:
             result = self._overlay.handle_input(action, char)
             if result is not None:
-                self._handle_overlay_result(result)
                 self._overlay = None
+                self._handle_overlay_result(result)
                 self._refresh.request_full()
             return True
 
@@ -434,7 +434,7 @@ class App:
             self._shutdown()
             return False
         if action == KeyAction.SAVE:
-            if not self._file_mgr._doc_path(self._doc.name).exists():
+            if not self._file_mgr.exists(self._doc.name):
                 from writerdeck.modes.save_name_overlay import SaveNameOverlay
                 self._overlay = SaveNameOverlay(self._doc.name)
                 self._refresh.request_full()
@@ -515,6 +515,11 @@ class App:
                 self._session.start(self._doc.word_count)
             elif "save_as" in result:
                 new_name = result["save_as"]
+                if self._file_mgr.exists(new_name):
+                    from writerdeck.modes.save_name_overlay import SaveNameOverlay
+                    self._status.show("Name already exists")
+                    self._overlay = SaveNameOverlay(new_name)
+                    return
                 self._doc.name = new_name
                 try:
                     self._file_mgr.save(self._doc)

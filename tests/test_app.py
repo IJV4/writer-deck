@@ -1347,3 +1347,31 @@ class TestDispatchGuard:
         from writerdeck.input.keymapper import KeyAction
         app = _make_app_with(tmp_path)
         assert app._dispatch(KeyAction.ESCAPE, "") is False
+
+
+class TestNoSilentOverwrite:
+    """Task 4: save-as onto an existing name refuses and reprompts."""
+
+    def test_save_as_existing_name_does_not_overwrite(self, tmp_path):
+        from writerdeck.input.keymapper import KeyAction
+        from writerdeck.modes.save_name_overlay import SaveNameOverlay
+        (tmp_path / "old.txt").write_text("OLD")
+        app = _make_app_with(tmp_path)
+        app._doc.insert("NEW")
+        original_name = app._doc.name
+        app._overlay = SaveNameOverlay("old")
+        assert app._dispatch(KeyAction.ENTER, "") is True
+        assert (tmp_path / "old.txt").read_text() == "OLD"
+        assert isinstance(app._overlay, SaveNameOverlay)
+        assert app._status.current == "Name already exists"
+        assert app._doc.name == original_name
+
+    def test_save_as_free_name_saves_and_closes(self, tmp_path):
+        from writerdeck.input.keymapper import KeyAction
+        from writerdeck.modes.save_name_overlay import SaveNameOverlay
+        app = _make_app_with(tmp_path)
+        app._doc.insert("NEW")
+        app._overlay = SaveNameOverlay("fresh")
+        app._dispatch(KeyAction.ENTER, "")
+        assert app._overlay is None
+        assert (tmp_path / "fresh.txt").read_text() == "NEW"

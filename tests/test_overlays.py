@@ -271,3 +271,45 @@ class TestFindOverlayRender:
         overlay2.handle_input(KeyAction.BACKSPACE, "")
         result = overlay2.handle_input(KeyAction.ENTER, "")
         assert result == {"find": "search", "replace": "x"}
+
+
+def _colliding_picker(docs: list[str]) -> FilePickerOverlay:
+    entries = [(name, False) for name in docs]
+
+    def _rename(old, new):
+        raise FileExistsError(new)
+
+    return FilePickerOverlay(
+        list_entries=lambda subfolder="", sort_by_modified=False: entries,
+        create_folder=lambda path: None,
+        rename=_rename,
+        delete=lambda name: None,
+    )
+
+
+class TestFilePickerRenameCollision:
+    def test_picker_rename_collision_stays_open_with_message(self):
+        picker = _colliding_picker(["a", "b"])
+        picker.handle_input(KeyAction.CHAR, "r")
+        for ch in "b":
+            picker.handle_input(KeyAction.CHAR, ch)
+        assert picker._mode == "rename"
+        result = picker.handle_input(KeyAction.ENTER, "")
+        assert result is None
+        assert picker._mode == "rename"
+        frame = picker.render(_base_frame())
+        assert any("Name already exists" in line for line in frame.text_lines)
+        picker.handle_input(KeyAction.CHAR, "x")
+        frame = picker.render(_base_frame())
+        assert not any("Name already exists" in line for line in frame.text_lines)
+
+    def test_picker_move_collision_stays_in_move_with_message(self):
+        picker = _colliding_picker(["a"])
+        picker.handle_input(KeyAction.CHAR, "m")
+        assert picker._mode == "move"
+        picker._move_dest = "sub"
+        result = picker.handle_input(KeyAction.ENTER, "")  # [Move here]
+        assert result is None
+        assert picker._mode == "move"
+        frame = picker.render(_base_frame())
+        assert any("Name already exists" in line for line in frame.text_lines)

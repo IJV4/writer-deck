@@ -173,8 +173,19 @@ class FileManager:
         (self._dir / path).mkdir(parents=True, exist_ok=True)
         logger.info("Created folder %s", self._dir / path)
 
+    def exists(self, name: str) -> bool:
+        """True if a document called ``name`` exists under any known suffix."""
+        base = self._sanitize_name(name)
+        return any(Path(f"{base}{suffix}").exists() for suffix in _DOC_SUFFIXES)
+
     def rename(self, old_name: str, new_name: str) -> None:
-        """Rename a document (and its autosave if present), keeping its extension."""
+        """Rename a document (and its autosave if present), keeping its extension.
+
+        Raises ``FileExistsError`` if ``new_name`` already exists under any
+        suffix; nothing on disk is changed in that case.
+        """
+        if self.exists(new_name):
+            raise FileExistsError(new_name)
         old_path = self._doc_path(old_name)
         # Keep the source file's extension (.txt or .md) on the target so a
         # renamed .md stays .md rather than being resurrected as a new .txt.
