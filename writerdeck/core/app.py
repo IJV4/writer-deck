@@ -267,7 +267,7 @@ class App:
             try:
                 while True:
                     action, char = self._keyboard.queue.get_nowait()
-                    changed |= self._handle_action(action, char)
+                    changed |= self._dispatch(action, char)
             except queue.Empty:
                 pass
 
@@ -405,6 +405,20 @@ class App:
 
         # Main loop exited — run cleanup once
         self._do_shutdown()
+
+    def _dispatch(self, action: KeyAction, char: str) -> bool:
+        """Run _handle_action, containing any failure so the main loop survives.
+
+        The document is untouched when an action raises, so the words stay in
+        memory; report the failure and force a full repaint.
+        """
+        try:
+            return self._handle_action(action, char)
+        except Exception:
+            logger.exception("Action %s failed", action)
+            self._status.show("Action failed — text kept")
+            self._refresh.request_full()
+            return True
 
     def _handle_action(self, action: KeyAction, char: str) -> bool:
         # If overlay is active, route input there

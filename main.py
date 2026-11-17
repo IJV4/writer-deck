@@ -47,18 +47,20 @@ def main() -> None:
     # even one that bypasses the signal handler / emergency_save. close() is
     # idempotent, so running it here plus in _do_shutdown is safe.
     atexit.register(app._driver.close)
+    exit_code = 0
     try:
         app.run()
     except KeyboardInterrupt:
         app.emergency_save()
         _best_effort_cleanup(app)
     except Exception:
+        exit_code = 1
         logging.critical("Unhandled exception:\n%s", traceback.format_exc())
         app.emergency_save()
         _best_effort_cleanup(app)
 
     logging.info("Writer Deck exited.")
-    sys.exit(0)
+    sys.exit(exit_code)
 
 
 def _best_effort_cleanup(app: App) -> None:

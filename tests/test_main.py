@@ -43,3 +43,33 @@ def test_close_runs_on_unhandled_exception():
 
     mock_atexit.register.assert_called_once_with(fake_app._driver.close)
     fake_app.emergency_save.assert_called_once()
+
+
+def _run_main_with_run_effect(effect):
+    import main as main_module
+    import pytest
+
+    fake_app = MagicMock()
+    fake_app.run.side_effect = effect
+    fake_config = MagicMock()
+    fake_config.get.return_value = "/tmp/writer-deck-test-logs"
+
+    with patch.object(main_module, "load_config", return_value=fake_config), \
+         patch.object(main_module, "_setup_logging"), \
+         patch.object(main_module, "App", return_value=fake_app), \
+         patch.object(main_module, "atexit"):
+        with pytest.raises(SystemExit) as e:
+            main_module.main()
+    return e.value.code
+
+
+def test_unhandled_exception_exits_nonzero():
+    assert _run_main_with_run_effect(RuntimeError("boom")) == 1
+
+
+def test_keyboard_interrupt_exits_zero():
+    assert _run_main_with_run_effect(KeyboardInterrupt()) == 0
+
+
+def test_clean_return_exits_zero():
+    assert _run_main_with_run_effect(None) == 0

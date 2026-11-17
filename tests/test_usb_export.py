@@ -147,3 +147,18 @@ class _PathFactory:
     def __call__(self, arg):
         mapped = self._mapping.get(str(arg))
         return mapped if mapped is not None else Path(str(arg))
+
+
+def test_export_syncs_after_copy(tmp_path, monkeypatch):
+    import os
+
+    docs_dir = tmp_path / "docs"
+    docs_dir.mkdir()
+    (docs_dir / "a.txt").write_text("a")
+    target = tmp_path / "usb"
+    target.mkdir()
+
+    sync_calls = []
+    monkeypatch.setattr(os, "sync", lambda: sync_calls.append(1))
+    export_documents(docs_dir, target)
+    assert len(sync_calls) == 1

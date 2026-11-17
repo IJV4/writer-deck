@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import shutil
 from pathlib import Path
 
@@ -49,4 +50,5 @@ def export_documents(docs_dir: Path, target: Path) -> int:
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(str(src), str(dst))
             count += 1
+    os.sync()
     return count

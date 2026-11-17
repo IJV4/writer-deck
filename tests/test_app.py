@@ -1320,3 +1320,30 @@ class TestPanelRecoveryDoubleRender:
         app._last_headless_retry = time.monotonic() - 100
         app._driver.init.side_effect = RuntimeError("dead")
         assert app._maybe_retry_panel() is False
+
+
+class TestDispatchGuard:
+    """Task 3: a failing action never escapes the input drain loop."""
+
+    def test_dispatch_survives_oserror_and_keeps_text(self, tmp_path):
+        from writerdeck.input.keymapper import KeyAction
+        app = _make_app_with(tmp_path)
+        app._doc.insert("unsaved words")
+        app._file_mgr.force_autosave = MagicMock(  # type: ignore[method-assign]
+            side_effect=OSError(28, "No space left"))
+        assert app._dispatch(KeyAction.NEW_DOC, "") is True
+        assert app._doc.text == "unsaved words"
+        assert app._status.current == "Action failed — text kept"
+
+    @patch("writerdeck.core.app.export_documents", side_effect=OSError(5, "I/O error"))
+    @patch("writerdeck.core.app.find_usb_mount", return_value="/mnt/usb")
+    def test_dispatch_survives_usb_copy_error(self, mock_find, mock_export, tmp_path):
+        from writerdeck.input.keymapper import KeyAction
+        app = _make_app_with(tmp_path)
+        assert app._dispatch(KeyAction.EXPORT_USB, "") is True
+        assert app._status.current == "Action failed — text kept"
+
+    def test_dispatch_passes_through_normal_result(self, tmp_path):
+        from writerdeck.input.keymapper import KeyAction
+        app = _make_app_with(tmp_path)
+        assert app._dispatch(KeyAction.ESCAPE, "") is False
