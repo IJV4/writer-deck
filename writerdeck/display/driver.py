@@ -5,9 +5,12 @@ from __future__ import annotations
 import logging
 import threading
 from pathlib import Path
-from typing import Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 from PIL import Image
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 logger = logging.getLogger(__name__)
 
@@ -38,7 +41,7 @@ BAND_MERGE_GAP = 32
 
 
 def compute_dirty_bands(
-    old_buf: bytes,
+    old_buf: bytes | bytearray,
     new_buf: bytes,
     height: int,
     row_bytes: int,
@@ -76,7 +79,7 @@ def compute_dirty_bands(
 
 
 def compute_x_window(
-    old_buf: bytes,
+    old_buf: bytes | bytearray,
     new_buf: bytes,
     y_start: int,
     y_end: int,
@@ -126,7 +129,7 @@ class EPaperDriver:
     PARTIAL_ESCALATE_THRESHOLD = 0.3
 
     def __init__(self) -> None:
-        self._epd = None
+        self._epd: Any = None
         self._mode: str | None = None  # 'full' | 'fast' | 'part' | None (after sleep)
         # Last buffer sent to display, held as a mutable bytearray so partial
         # updates can be spliced in place without reallocating 48000 bytes on
@@ -157,7 +160,7 @@ class EPaperDriver:
         else:
             self._epd.init()
 
-    def _run_with_retry(self, op_name: str, op) -> None:
+    def _run_with_retry(self, op_name: str, op: Callable[[], None]) -> None:
         """Run a hardware display op with bounded retries (FAULT-6).
 
         Attempts ``op`` up to DISPLAY_OP_ATTEMPTS times, re-initialising the
@@ -207,7 +210,7 @@ class EPaperDriver:
         if busy_pin is None:
             return
         try:
-            from waveshare_epd import epdconfig  # type: ignore[import-untyped]
+            from waveshare_epd import epdconfig
         except Exception:
             return
         # The panel latches its busy state only in response to a get-status
@@ -217,7 +220,7 @@ class EPaperDriver:
         # so the desktop/test paths are unaffected.
         send_command = getattr(self._epd, "send_command", None)
         if callable(send_command):
-            try:
+            try:  # noqa: SIM105  # hot path file: keep structure, no rewrite
                 send_command(0x71)
             except Exception:  # noqa: BLE001 — never let the status probe raise
                 pass
@@ -226,19 +229,19 @@ class EPaperDriver:
             raise RuntimeError("panel still BUSY after op (ReadBusy timeout)")
 
     def init(self) -> None:
-        from waveshare_epd import epd7in5_V2  # type: ignore[import-untyped]
+        from waveshare_epd import epd7in5_V2
         with self._lock:
             # Recovery re-init: if a previous controller exists (e.g. a failed
             # panel being re-initialised), tear it down first so we don't leak
             # the old GPIO/SPI handle by constructing a fresh EPD on top of it.
             # Best-effort — must not raise if the old controller is already dead.
             if self._epd is not None:
-                try:
+                try:  # noqa: SIM105  # hot path file: keep structure, no rewrite
                     self._epd.sleep()
                 except Exception:  # noqa: BLE001 — old controller may be dead
                     pass
                 try:
-                    from waveshare_epd import epdconfig  # type: ignore[import-untyped]
+                    from waveshare_epd import epdconfig
                     epdconfig.module_exit()
                 except Exception:  # noqa: BLE001 — best-effort teardown
                     pass

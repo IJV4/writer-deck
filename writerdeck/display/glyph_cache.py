@@ -13,7 +13,12 @@ caches the rasterized mask needed to actually draw the glyph.
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from PIL import Image, ImageDraw
+
+if TYPE_CHECKING:
+    from PIL import ImageFont
 
 _glyph_cache: dict[tuple[int, str], tuple[Image.Image, tuple[int, int], float]] = {}
 
@@ -33,7 +38,7 @@ def clear_glyph_cache() -> None:
     _glyph_cache.clear()
 
 
-def _get_glyph(font, ch: str) -> tuple[Image.Image, tuple[int, int], float]:
+def _get_glyph(font: ImageFont.FreeTypeFont | ImageFont.ImageFont, ch: str) -> tuple[Image.Image, tuple[int, int], float]:
     key = (id(font), ch)
     entry = _glyph_cache.get(key)
     if entry is None:
@@ -61,7 +66,7 @@ def _get_glyph(font, ch: str) -> tuple[Image.Image, tuple[int, int], float]:
 
 
 def draw_text_cached(
-    draw: ImageDraw.ImageDraw, xy: tuple[float, int], text: str, font, fill: int
+    draw: ImageDraw.ImageDraw, xy: tuple[float, int], text: str, font: ImageFont.FreeTypeFont | ImageFont.ImageFont, fill: int
 ) -> float:
     """Draw text using cached per-character glyph bitmaps.
 
@@ -78,7 +83,7 @@ def draw_text_cached(
     return x
 
 
-def text_width_cached(text: str, font) -> float:
+def text_width_cached(text: str, font: ImageFont.FreeTypeFont | ImageFont.ImageFont) -> float:
     """Measure text width using the same cached per-character advances."""
     total = 0.0
     for ch in text:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import os
 import queue
@@ -10,6 +11,7 @@ import socket
 import subprocess
 import threading
 import time
+from typing import TYPE_CHECKING, Any
 
 from writerdeck.core.config import get_config
 from writerdeck.core.document import Document
@@ -27,6 +29,12 @@ from writerdeck.utils.perf import get_perf
 from writerdeck.utils.platform import detect_platform
 from writerdeck.utils.power import Power
 from writerdeck.utils.usb_export import export_documents, find_usb_mount
+
+if TYPE_CHECKING:
+    from types import FrameType
+
+    from writerdeck.input.reader import KeyReader
+    from writerdeck.modes.overlay import Overlay
 
 logger = logging.getLogger(__name__)
 
@@ -74,6 +82,7 @@ class App:
         self._last_keypress = time.monotonic()
         self._display_sleeping = False
 
+        self._keyboard: KeyReader
         if keyboard_input == "pygame":
             from writerdeck.input.pygame_reader import PygameKeyboardReader
             self._keyboard = PygameKeyboardReader(on_any_key=self._on_any_key)
@@ -93,7 +102,7 @@ class App:
         self._mode: BaseMode = self._modes[0]
 
         # Overlay (font picker, file picker, find/replace)
-        self._overlay = None
+        self._overlay: Overlay | None = None
 
         # PERF-1: last stats dict painted on a full refresh. On the per-keystroke
         # partial path we re-use this snapshot so the volatile Words/timer/sidebar
@@ -200,10 +209,8 @@ class App:
 
         # Splash screen
         from writerdeck.display.splash import render_splash
-        try:
+        with contextlib.suppress(Exception):
             self._driver.display_full(render_splash())
-        except Exception:
-            pass
 
         # Start subsystems
         self._keyboard.start()
@@ -284,11 +291,10 @@ class App:
             # back. Input drain + autosave above already ran, so words are safe
             # regardless of the panel. A successful retry resumes normal rendering
             # with a forced full refresh.
-            if self._headless:
-                if self._maybe_retry_panel():
-                    # Recovery already rendered a full refresh this tick — don't
-                    # render again below (avoids two back-to-back full refreshes).
-                    changed = False
+            if self._headless and self._maybe_retry_panel():
+                # Recovery already rendered a full refresh this tick — don't
+                # render again below (avoids two back-to-back full refreshes).
+                changed = False
 
             # Sleep tier checks
             idle_secs = time.monotonic() - self._last_keypress
@@ -501,7 +507,7 @@ class App:
 
         return self._mode.handle_input(action, char, self._doc)
 
-    def _handle_overlay_result(self, result) -> None:
+    def _handle_overlay_result(self, result: Any) -> None:
         """Process the result returned by an overlay on completion."""
         if result is None:
             return
@@ -873,10 +879,8 @@ class App:
         """Send WATCHDOG=1 to systemd using the persistent socket."""
         if self._watchdog_sock is None:
             return
-        try:
+        with contextlib.suppress(Exception):
             self._watchdog_sock.sendto(b"WATCHDOG=1", self._watchdog_addr)
-        except Exception:
-            pass
 
     # -- Emergency / Shutdown ----------------------------------------------
 
@@ -920,21 +924,15 @@ class App:
 
     def emergency_save(self) -> None:
         """Best-effort save of all state. Never raises."""
-        try:
+        with contextlib.suppress(Exception):
             self._file_mgr.force_autosave(self._doc)
-        except Exception:
-            pass
-        try:
+        with contextlib.suppress(Exception):
             self._session.persist(self._doc.word_count)
-        except Exception:
-            pass
-        try:
+        with contextlib.suppress(Exception):
             # close() (not bare sleep()) so a critical-battery shutdown also
             # wipes the panel to white before power-off — this may be the last
             # chance to do so before the device sits unpowered for a while.
             self._driver.close()
-        except Exception:
-            pass
 
     def _emergency_shutdown(self) -> None:
         logger.warning("Emergency shutdown — autosaving")
@@ -953,11 +951,9 @@ class App:
         self._session.persist(self._doc.word_count)
         self._driver.close()  # close() calls sleep() internally
         if self._watchdog_sock is not None:
-            try:
+            with contextlib.suppress(Exception):
                 self._watchdog_sock.close()
-            except Exception:
-                pass
             self._watchdog_sock = None
 
-    def _signal_handler(self, signum, frame) -> None:
+    def _signal_handler(self, signum: int, frame: FrameType | None) -> None:
         self._running = False  # just set flag — cleanup runs after the loop exits

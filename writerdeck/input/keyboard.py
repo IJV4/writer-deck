@@ -9,6 +9,7 @@ import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 from writerdeck.input.keymapper import KeyAction, KeyMapper
 
@@ -42,7 +43,7 @@ class KeyboardReader:
     def __init__(
         self,
         device_path: str = "auto",
-        action_queue: queue.SimpleQueue | None = None,
+        action_queue: queue.SimpleQueue[tuple[KeyAction, str]] | None = None,
         on_any_key: Callable[[], None] | None = None,
     ) -> None:
         self._device_path = device_path
@@ -126,7 +127,7 @@ class KeyboardReader:
             return None
 
         try:
-            import evdev  # type: ignore[import-untyped]
+            import evdev
 
             for p in candidates:
                 try:
@@ -180,7 +181,7 @@ class KeyboardReader:
 
     def _read_loop(self) -> None:
         try:
-            import evdev  # type: ignore[import-untyped]
+            import evdev
         except ImportError:
             logger.error("evdev not installed — keyboard input unavailable")
             return
@@ -230,7 +231,7 @@ class KeyboardReader:
                 time.sleep(2)
                 dev = self._reconnect(evdev, dev)
 
-    def _maybe_upgrade_from_guess(self, evdev, dev):  # type: ignore[no-untyped-def]
+    def _maybe_upgrade_from_guess(self, evdev: Any, dev: Any) -> Any:
         """While running on a guessed fallback device, check for the real
         by-id keyboard and switch over if it now resolves.
 
@@ -250,7 +251,7 @@ class KeyboardReader:
         self._mapper.reset()
         return new_dev
 
-    def _reconnect(self, evdev, dev):  # type: ignore[no-untyped-def]
+    def _reconnect(self, evdev: Any, dev: Any) -> Any:
         """Reopen the device after a disconnect.
 
         Resets the KeyMapper so a modifier held during the unplug does not stay

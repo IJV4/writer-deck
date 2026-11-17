@@ -7,6 +7,7 @@ import logging
 import time
 from datetime import date
 from pathlib import Path
+from typing import Any
 
 from writerdeck.utils.atomic import atomic_write_text
 
@@ -26,7 +27,7 @@ class Session:
         self._ledger_path = (
             Path("~/.config/writer-deck/daily.json").expanduser()
         )
-        self._ledger_cache: dict | None = None
+        self._ledger_cache: dict[str, Any] | None = None
         self._ledger_cache_time: float = 0.0
 
     def start(self, current_word_count: int) -> None:
@@ -95,10 +96,11 @@ class Session:
 
     # -- Daily ledger persistence ------------------------------------------
 
-    def _load_ledger(self) -> dict:
+    def _load_ledger(self) -> dict[str, Any]:
         now = time.monotonic()
         if self._ledger_cache is not None and now - self._ledger_cache_time < 30.0:
             return self._ledger_cache
+        result: dict[str, Any]
         if self._ledger_path.exists():
             try:
                 with open(self._ledger_path) as f:
@@ -115,7 +117,7 @@ class Session:
         self._ledger_cache_time = now
         return result
 
-    def _save_ledger(self, ledger: dict) -> None:
+    def _save_ledger(self, ledger: dict[str, Any]) -> None:
         self._ledger_path.parent.mkdir(parents=True, exist_ok=True)
         content = json.dumps(ledger, indent=2)
         atomic_write_text(self._ledger_path, content)
@@ -128,7 +130,8 @@ class Session:
         # goal_progress()'s "today total + pending delta" arithmetic on a single
         # consistent day even when the wall clock has rolled past midnight.
         ledger = self._load_ledger()
-        return ledger.get(str(self._baseline_date), 0)
+        total: int = ledger.get(str(self._baseline_date), 0)
+        return total
 
     def _flush(self, current_word_count: int, day: date) -> None:
         # Credit words authored in the current window to `day`, then advance the

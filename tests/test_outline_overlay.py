@@ -31,14 +31,14 @@ class TestOutlineOverlayNavigation:
         overlay = OutlineOverlay(["# One", "# Two", "# Three"])
         overlay.handle_input(KeyAction.ARROW_DOWN, "")
         frame = overlay.render(_base_frame())
-        selected_line = next(l for l in frame.text_lines if l.startswith(">"))
+        selected_line = next(line for line in frame.text_lines if line.startswith(">"))
         assert "Two" in selected_line
 
     def test_arrow_up_at_top_stays_at_top(self):
         overlay = OutlineOverlay(["# One", "# Two"])
         overlay.handle_input(KeyAction.ARROW_UP, "")
         frame = overlay.render(_base_frame())
-        selected_line = next(l for l in frame.text_lines if l.startswith(">"))
+        selected_line = next(line for line in frame.text_lines if line.startswith(">"))
         assert "One" in selected_line
 
     def test_arrow_down_at_bottom_stays_at_bottom(self):
@@ -46,7 +46,7 @@ class TestOutlineOverlayNavigation:
         overlay.handle_input(KeyAction.ARROW_DOWN, "")
         overlay.handle_input(KeyAction.ARROW_DOWN, "")
         frame = overlay.render(_base_frame())
-        selected_line = next(l for l in frame.text_lines if l.startswith(">"))
+        selected_line = next(line for line in frame.text_lines if line.startswith(">"))
         assert "Two" in selected_line
 
     def test_enter_returns_jump_to_line_of_selected_heading(self):

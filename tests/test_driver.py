@@ -804,9 +804,9 @@ class TestCheckBusyGetStatus:
         drv, mock_epd = _make_epd_driver(mode="fast")
         mock_epd.busy_pin = 24
         mock_epd.send_command.side_effect = RuntimeError("SPI down")
-        with self._patch_epdconfig(digital_read_val=0):  # still busy
-            with pytest.raises(RuntimeError):
-                drv._check_busy()
+        with self._patch_epdconfig(digital_read_val=0), \
+             pytest.raises(RuntimeError):  # still busy
+            drv._check_busy()
 
     def test_no_busy_pin_skips_get_status(self):
         # Desktop/test path: no busy_pin → no 0x71, no epdconfig import.
@@ -874,9 +874,9 @@ class TestCreateDriverLoudFallback:
 
         from writerdeck.display.driver import EPaperDriver as _EPD
 
-        with patch.object(_EPD, "init", side_effect=RuntimeError("no panel")):
-            with caplog.at_level(_logging.ERROR, logger="writerdeck.display.driver"):
-                drv = create_driver(use_null=False)
+        with patch.object(_EPD, "init", side_effect=RuntimeError("no panel")), \
+             caplog.at_level(_logging.ERROR, logger="writerdeck.display.driver"):
+            drv = create_driver(use_null=False)
         assert isinstance(drv, NullDriver)
         # Loud, explicit ERROR — not a quiet WARNING.
         error_records = [r for r in caplog.records if r.levelno >= _logging.ERROR]

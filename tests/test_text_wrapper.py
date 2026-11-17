@@ -4,12 +4,12 @@ import pytest
 
 from writerdeck.display.fonts import get_font
 from writerdeck.utils.text_wrapper import (
+    _WRAP_CACHE_MIN,
     _break_word,
     _char_width_cache,
     _subline_offsets,
     _text_width,
     _wrap_cache,
-    _WRAP_CACHE_MIN,
     _wrap_single_line,
     clear_wrap_cache,
     map_selection,

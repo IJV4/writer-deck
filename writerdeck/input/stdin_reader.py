@@ -8,6 +8,7 @@ import select
 import sys
 import threading
 from collections.abc import Callable
+from typing import Any
 
 from writerdeck.input.keymapper import KeyAction
 
@@ -63,7 +64,7 @@ class StdinReader:
 
     def __init__(
         self,
-        action_queue: queue.SimpleQueue | None = None,
+        action_queue: queue.SimpleQueue[tuple[KeyAction, str]] | None = None,
         on_any_key: Callable[[], None] | None = None,
     ) -> None:
         self.queue: queue.SimpleQueue[tuple[KeyAction, str]] = (
@@ -72,7 +73,7 @@ class StdinReader:
         self._on_any_key = on_any_key
         self._thread: threading.Thread | None = None
         self._running = False
-        self._old_settings = None
+        self._old_settings: list[Any] | None = None
 
     def start(self) -> None:
         self._running = True

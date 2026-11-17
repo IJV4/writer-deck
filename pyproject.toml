@@ -20,7 +20,7 @@ exclude_lines = [
     "if __name__ == .__main__.",
     "pass",
 ]
-fail_under = 0
+fail_under = 85
 show_missing = true
 skip_empty = true
 
@@ -29,10 +29,8 @@ directory = "htmlcov"
 
 [tool.mypy]
 python_version = "3.12"
-warn_return_any = true
+strict = true
 warn_unused_configs = true
-disallow_untyped_defs = false
-check_untyped_defs = true
 ignore_missing_imports = true
 exclude = [
     "^lib/",
@@ -72,6 +70,10 @@ ignore = [
     "E501",  # line too long (handled by formatter)
     "SIM108", # ternary operator (readability preference)
 ]
+
+[tool.ruff.lint.per-file-ignores]
+# Typing-contract harness is read-only after Task 2; keep its word list as written.
+"tests/typing_harness.py" = ["SIM905"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["writerdeck"]

@@ -208,15 +208,15 @@ class TestFindOverlayRender:
         overlay = FindOverlay()
         frame = overlay.render(_base_frame())
         # ">" should be on Find line when search field active
-        find_lines = [l for l in frame.text_lines if "Find:" in l]
-        assert any(l.startswith(">") for l in find_lines)
+        find_lines = [line for line in frame.text_lines if "Find:" in line]
+        assert any(line.startswith(">") for line in find_lines)
 
     def test_tab_switches_indicator(self):
         overlay = FindOverlay()
         overlay.handle_input(KeyAction.SWITCH_MODE_NEXT, "")
         frame = overlay.render(_base_frame())
-        replace_lines = [l for l in frame.text_lines if "Replace:" in l]
-        assert any(l.startswith(">") for l in replace_lines)
+        replace_lines = [line for line in frame.text_lines if "Replace:" in line]
+        assert any(line.startswith(">") for line in replace_lines)
 
     def test_plain_tab_switches_focus(self):
         """Plain Tab (evdev/pygame) switches Find/Replace focus, like Ctrl+Tab."""
@@ -231,8 +231,8 @@ class TestFindOverlayRender:
         overlay = FindOverlay()
         overlay.handle_input(KeyAction.TAB, "")
         frame = overlay.render(_base_frame())
-        replace_lines = [l for l in frame.text_lines if "Replace:" in l]
-        assert any(l.startswith(">") for l in replace_lines)
+        replace_lines = [line for line in frame.text_lines if "Replace:" in line]
+        assert any(line.startswith(">") for line in replace_lines)
 
     def test_plain_tab_routes_typed_text_to_replace(self):
         overlay = FindOverlay()

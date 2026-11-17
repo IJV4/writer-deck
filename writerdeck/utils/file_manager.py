@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import re
 import time
@@ -259,10 +260,8 @@ class FileManager:
 
     def save_last_open(self, name: str) -> None:
         """Persist the name of the last opened document."""
-        try:
+        with contextlib.suppress(OSError):
             (self._dir / ".last_open").write_text(name, encoding="utf-8")
-        except OSError:
-            pass
 
     def load_last_open(self) -> str | None:
         """Return the last opened document name if the file still exists."""

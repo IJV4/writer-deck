@@ -184,9 +184,12 @@ in `/boot/firmware/config.txt` (or `/boot/config.txt` on older images) and
 ```bash
 pip install -r requirements-dev.txt
 
-pytest                      # run tests with coverage
-mypy writerdeck/            # type check
+scripts/check.sh            # one command: lint, strict types, tests (stops at first failure)
+
+# ...or individually:
 ruff check .                # lint
+mypy --strict writerdeck main.py   # strict type check
+pytest                      # run tests with coverage
 ruff format .               # format
 
 ./deploy.sh 192.168.1.21    # deploy to Pi over SSH (atomic release + swap)

@@ -8,6 +8,7 @@ import subprocess
 import threading
 import time
 from collections import deque
+from collections.abc import Callable
 
 logger = logging.getLogger(__name__)
 
@@ -36,7 +37,7 @@ class Power:
         self.is_charging: bool = False
         self.is_low: bool = False
         self._available = False
-        self._shutdown_callback: callable | None = None
+        self._shutdown_callback: Callable[[], None] | None = None
 
         self._thread: threading.Thread | None = None
         self._running = False
@@ -49,7 +50,7 @@ class Power:
         # Battery history for drain rate estimation
         self._history: deque[tuple[float, int]] = deque(maxlen=60)
 
-    def start(self, shutdown_callback: callable | None = None) -> None:
+    def start(self, shutdown_callback: Callable[[], None] | None = None) -> None:
         if not self._enabled:
             return
         self._shutdown_callback = shutdown_callback

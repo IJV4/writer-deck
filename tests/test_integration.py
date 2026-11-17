@@ -17,7 +17,7 @@ class TestTypingAndUndo:
     def test_type_undo_redo(self):
         doc = Document()
         mode = DistractionFreeMode()
-        session = Session()
+        Session()
 
         # Type "Hello"
         for ch in "Hello":

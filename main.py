@@ -1,6 +1,7 @@
 """Writer Deck — distraction-free e-ink writing device."""
 
 import atexit
+import contextlib
 import logging
 import logging.handlers
 import os
@@ -77,10 +78,8 @@ def _best_effort_cleanup(app: App) -> None:
     except Exception:
         # _do_shutdown() failed partway — at minimum stop the keyboard reader
         # so raw-tty mode is restored.
-        try:
+        with contextlib.suppress(Exception):
             app._keyboard.stop()
-        except Exception:
-            pass
 
 
 if __name__ == "__main__":

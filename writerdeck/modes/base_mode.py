@@ -70,7 +70,7 @@ class BaseMode(ABC):
         self._current_page = 0
         self._page_manual = False
 
-    def on_exit(self) -> None:
+    def on_exit(self) -> None:  # noqa: B027  # optional hook; subclasses need not override
         pass
 
     @abstractmethod
@@ -243,7 +243,7 @@ class BaseMode(ABC):
         doc._update_selection_end()
         return True
 
-    _UPDOWN_PARAMS: dict = {
+    _UPDOWN_PARAMS: dict[KeyAction, tuple[int, bool]] = {
         KeyAction.ARROW_UP:    (-1, False),
         KeyAction.ARROW_DOWN:  (+1, False),
         KeyAction.SELECT_UP:   (-1, True),

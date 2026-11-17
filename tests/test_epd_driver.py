@@ -107,7 +107,7 @@ class TestGetBuffer:
         # Every byte in black-image buffer XOR white-image buffer must be 0xFF
         black = epd.getbuffer(_img(0))
         white = epd.getbuffer(_img(1))
-        assert all(a ^ b == 0xFF for a, b in zip(black, white))
+        assert all(a ^ b == 0xFF for a, b in zip(black, white, strict=True))
 
 
 # ---------------------------------------------------------------------------

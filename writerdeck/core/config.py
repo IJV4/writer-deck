@@ -66,7 +66,7 @@ def _validate(data: dict[str, Any]) -> list[str]:
     return warnings
 
 
-def _deep_merge(base: dict, override: dict) -> dict:
+def _deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
     merged = dict(base)
     for key, value in override.items():
         if key in merged and isinstance(merged[key], dict) and isinstance(value, dict):
@@ -84,11 +84,13 @@ class Config:
 
     @property
     def display_model(self) -> str:
-        return self._data["display_model"]
+        value: str = self._data["display_model"]
+        return value
 
     @property
     def font_family(self) -> str:
-        return self._data["font_family"]
+        value: str = self._data["font_family"]
+        return value
 
     @property
     def font_size(self) -> int:
@@ -120,11 +122,13 @@ class Config:
 
     @property
     def keyboard_device(self) -> str:
-        return self._data["keyboard_device"]
+        value: str = self._data["keyboard_device"]
+        return value
 
     @property
     def keyboard_input(self) -> str:
-        return self._data.get("keyboard_input", "auto")
+        value: str = self._data.get("keyboard_input", "auto")
+        return value
 
     @property
     def mode_order(self) -> list[str]:
@@ -152,7 +156,8 @@ class Config:
 
     @property
     def pisugar_socket(self) -> str:
-        return self._data["pisugar_socket"]
+        value: str = self._data["pisugar_socket"]
+        return value
 
     @property
     def show_title_bar(self) -> bool:
@@ -160,7 +165,8 @@ class Config:
 
     @property
     def default_format(self) -> str:
-        return self._data.get("default_format", "txt")
+        value: str = self._data.get("default_format", "txt")
+        return value
 
 
     @property
@@ -168,12 +174,13 @@ class Config:
         return int(self._data.get("idle_deep_clean_seconds", 300))
 
     @property
-    def sleep_tiers(self) -> dict:
-        return self._data.get("sleep_tiers", {
+    def sleep_tiers(self) -> dict[str, Any]:
+        tiers: dict[str, Any] = self._data.get("sleep_tiers", {
             "display_off_minutes": 5,
             "cpu_powersave_minutes": 15,
             "system_suspend_minutes": 30,
         })
+        return tiers
 
     @property
     def enable_perf_metrics(self) -> bool:

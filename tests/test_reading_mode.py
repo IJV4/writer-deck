@@ -79,7 +79,7 @@ class TestReadingModeLayout:
         mode.on_enter()
         frame = mode.render(doc, Session())
         # The cursor's line should be among the words rendered on this page.
-        assert any("line 150" in l for l in frame.text_lines)
+        assert any("line 150" in line for line in frame.text_lines)
 
     def test_line_kinds_present_for_headings(self):
         doc = Document("# Title\nbody text")

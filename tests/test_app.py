@@ -293,7 +293,6 @@ class TestOverlayDispatch:
 
     def test_handle_overlay_result_font(self, tmp_path):
         app = self._make_app(tmp_path)
-        original_font = app._config.font_family
         app._handle_overlay_result({"font": "Courier"})
         assert app._config._data["font_family"] == "Courier"
 
@@ -1368,6 +1367,7 @@ class TestNoSilentOverwrite:
 
     def test_save_as_collision_message_reaches_renderer(self, tmp_path):
         from PIL import Image
+
         from writerdeck.input.keymapper import KeyAction
         from writerdeck.modes.save_name_overlay import SaveNameOverlay
         (tmp_path / "old.txt").write_text("OLD")

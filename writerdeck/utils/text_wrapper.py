@@ -2,8 +2,13 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from writerdeck.display.fonts import get_font
 from writerdeck.utils.perf import get_perf
+
+if TYPE_CHECKING:
+    from PIL import ImageFont
 
 _WRAP_CACHE_MIN = 4096
 _wrap_cache: dict[tuple[str, str, int, int], list[str]] = {}
@@ -63,7 +68,7 @@ def wrap_lines(
 
             if line_idx == cursor_line:
                 # Find which sub-line the cursor falls in using real char offsets
-                for i, (sub, start) in enumerate(zip(sub_lines, offsets)):
+                for i, (sub, start) in enumerate(zip(sub_lines, offsets)):  # noqa: B905  # hot path; lengths equal by construction
                     end = start + len(sub)
                     if cursor_col <= end or i == len(sub_lines) - 1:
                         new_cursor_line = len(wrapped) + i
@@ -75,7 +80,7 @@ def wrap_lines(
                         new_cursor_col = max(0, cursor_col - start)
                         break
 
-            for sub, start in zip(sub_lines, offsets):
+            for sub, start in zip(sub_lines, offsets):  # noqa: B905  # hot path; lengths equal by construction
                 row_map.append((line_idx, start))
                 wrapped.append(sub)
 
@@ -139,7 +144,7 @@ def _subline_offsets(line: str, sub_lines: list[str]) -> list[int]:
 _char_width_cache: dict[tuple[int, str], float] = {}
 
 
-def _measure_raw(font, text: str) -> float:
+def _measure_raw(font: ImageFont.FreeTypeFont | ImageFont.ImageFont, text: str) -> float:
     """Measure text width via the font's native API, no caching.
 
     Prefers getlength() (width only, ~2x faster than getbbox() on this
@@ -151,7 +156,7 @@ def _measure_raw(font, text: str) -> float:
     return float(font.getbbox(text)[2])
 
 
-def _text_width(font, text: str) -> float:
+def _text_width(font: ImageFont.FreeTypeFont | ImageFont.ImageFont, text: str) -> float:
     """Measure text width in pixels.
 
     Sums per-character widths from a memoized cache instead of calling the
@@ -177,7 +182,7 @@ def _text_width(font, text: str) -> float:
     return total
 
 
-def _wrap_single_line(line: str, font, max_width_px: int) -> list[str]:
+def _wrap_single_line(line: str, font: ImageFont.FreeTypeFont | ImageFont.ImageFont, max_width_px: int) -> list[str]:
     """Break a single line at word boundaries to fit within max_width_px.
 
     Tracks the current sub-line's pixel width incrementally instead of
@@ -238,7 +243,7 @@ def _wrap_single_line(line: str, font, max_width_px: int) -> list[str]:
     return result if result else [""]
 
 
-def _break_word(word: str, font, max_width_px: int) -> list[str]:
+def _break_word(word: str, font: ImageFont.FreeTypeFont | ImageFont.ImageFont, max_width_px: int) -> list[str]:
     """Character-level break for words wider than max_width_px.
 
     Binary-searches each segment's fit point (O(log n) width measurements per

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from PIL import Image, ImageDraw
 
 from writerdeck.display.driver import HEIGHT, WIDTH
@@ -9,6 +11,9 @@ from writerdeck.display.fonts import get_font
 from writerdeck.display.glyph_cache import draw_text_cached, text_width_cached
 from writerdeck.modes.base_mode import RenderFrame
 from writerdeck.utils.headings import HEADING_FONT_DELTA, HEADING_PREFIX
+
+if TYPE_CHECKING:
+    from PIL import ImageFont
 
 
 def render(
@@ -109,7 +114,7 @@ def render(
 
 
 def _draw_selection_line(
-    draw: ImageDraw.ImageDraw, frame: RenderFrame, font,
+    draw: ImageDraw.ImageDraw, frame: RenderFrame, font: ImageFont.FreeTypeFont | ImageFont.ImageFont,
     line_idx: int, line_text: str, x: int, y: int, line_height: int,
     strip_len: int = 0,
 ) -> None:
@@ -141,7 +146,7 @@ def _draw_selection_line(
 
 
 def _draw_selected_text(
-    draw: ImageDraw.ImageDraw, frame: RenderFrame, font,
+    draw: ImageDraw.ImageDraw, frame: RenderFrame, font: ImageFont.FreeTypeFont | ImageFont.ImageFont,
     line_idx: int, line_text: str, x: int, y: int,
     strip_len: int = 0,
 ) -> None:
@@ -180,7 +185,7 @@ def _draw_stats(
     if frame.stats_position == "footer":
         y = HEIGHT - 18
         parts = []
-        for key, val in frame.stats.items():
+        for key, val in frame.stats.items():  # type: ignore[union-attr]  # hot path; _draw_stats only called when frame.stats is truthy
             parts.append(f"{key}: {val}")
         text = "  |  ".join(parts)
         draw_text_cached(draw, (frame.margin_left, y), text, small, fill=0)
@@ -190,7 +195,7 @@ def _draw_stats(
         # Vertical divider
         draw.line([(x - 8, 0), (x - 8, HEIGHT)], fill=0, width=1)
         y = 12
-        for key, val in frame.stats.items():
+        for key, val in frame.stats.items():  # type: ignore[union-attr]  # hot path; _draw_stats only called when frame.stats is truthy
             draw_text_cached(draw, (x, y), str(key), small, fill=0)
             draw_text_cached(draw, (x, y + 16), str(val), small, fill=0)
             y += 40
