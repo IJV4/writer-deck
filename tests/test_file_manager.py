@@ -2,48 +2,13 @@
 
 from __future__ import annotations
 
+import os
 import time
 
 import pytest
 
 from writerdeck.core.document import Document
-from writerdeck.utils.file_manager import FileManager, _atomic_write
-
-
-class TestAtomicWrite:
-    def test_basic_write(self, tmp_path):
-        path = tmp_path / "test.txt"
-        _atomic_write(path, "hello world")
-        assert path.read_text() == "hello world"
-
-    def test_overwrite(self, tmp_path):
-        path = tmp_path / "test.txt"
-        path.write_text("old")
-        _atomic_write(path, "new")
-        assert path.read_text() == "new"
-
-    def test_no_temp_files_left(self, tmp_path):
-        path = tmp_path / "test.txt"
-        _atomic_write(path, "content")
-        files = list(tmp_path.iterdir())
-        assert len(files) == 1
-        assert files[0].name == "test.txt"
-
-    def test_unicode_content(self, tmp_path):
-        path = tmp_path / "test.txt"
-        _atomic_write(path, "hello 世界 🌍")
-        assert path.read_text(encoding="utf-8") == "hello 世界 🌍"
-
-    def test_empty_content(self, tmp_path):
-        path = tmp_path / "test.txt"
-        _atomic_write(path, "")
-        assert path.read_text() == ""
-
-    def test_multiline_content(self, tmp_path):
-        path = tmp_path / "test.txt"
-        content = "line1\nline2\nline3"
-        _atomic_write(path, content)
-        assert path.read_text() == content
+from writerdeck.utils.file_manager import FileManager
 
 
 class TestFileManagerSave:
@@ -97,30 +62,30 @@ class TestFileManagerLoad:
         assert doc.name == "my-doc"
         assert doc.dirty is False
 
-    def test_load_prefers_newer_autosave(self, tmp_path):
+    def test_load_prefers_autosave_even_when_older(self, tmp_path):
+        # The Pi has no RTC, so mtimes cannot be trusted: autosave wins anyway.
         fm = FileManager(tmp_path)
-        txt_path = tmp_path / "my-doc.txt"
-        txt_path.write_text("Old version")
-        # Ensure autosave is newer
-        time.sleep(0.05)
-        autosave_path = tmp_path / "my-doc.autosave"
-        autosave_path.write_text("Recovered version")
+        txt_path = tmp_path / "a.txt"
+        txt_path.write_text("saved")
+        autosave_path = tmp_path / "a.autosave"
+        autosave_path.write_text("recovered")
+        past = time.time() - 3600
+        os.utime(autosave_path, (past, past))
         doc = Document()
-        fm.load("my-doc", doc)
-        assert doc.text == "Recovered version"
-        assert doc.dirty is True  # Marked dirty for recovery
+        fm.load("a", doc)
+        assert doc.text == "recovered"
+        assert doc.dirty is True
 
-    def test_load_prefers_txt_when_newer(self, tmp_path):
+    def test_load_prefers_autosave_even_when_newer_file_exists(self, tmp_path):
         fm = FileManager(tmp_path)
         autosave_path = tmp_path / "my-doc.autosave"
         autosave_path.write_text("Autosave version")
         time.sleep(0.05)
-        txt_path = tmp_path / "my-doc.txt"
-        txt_path.write_text("Saved version")
+        (tmp_path / "my-doc.txt").write_text("Saved version")
         doc = Document()
         fm.load("my-doc", doc)
-        assert doc.text == "Saved version"
-        assert doc.dirty is False
+        assert doc.text == "Autosave version"
+        assert doc.dirty is True
 
     def test_load_autosave_only(self, tmp_path):
         fm = FileManager(tmp_path)

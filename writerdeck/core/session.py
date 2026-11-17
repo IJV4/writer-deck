@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import json
 import logging
-import os
-import tempfile
 import time
 from datetime import date
 from pathlib import Path
+
+from writerdeck.utils.atomic import atomic_write_text
 
 logger = logging.getLogger(__name__)
 
@@ -118,31 +118,9 @@ class Session:
     def _save_ledger(self, ledger: dict) -> None:
         self._ledger_path.parent.mkdir(parents=True, exist_ok=True)
         content = json.dumps(ledger, indent=2)
-        fd = -1
-        tmp_path = None
-        try:
-            fd, tmp_path = tempfile.mkstemp(
-                dir=str(self._ledger_path.parent), suffix=".tmp",
-            )
-            os.write(fd, content.encode("utf-8"))
-            os.fsync(fd)
-            os.close(fd)
-            fd = -1
-            os.rename(tmp_path, str(self._ledger_path))
-            self._ledger_cache = ledger
-            self._ledger_cache_time = time.monotonic()
-        except Exception:
-            if fd >= 0:
-                try:
-                    os.close(fd)
-                except OSError:
-                    pass
-            if tmp_path and os.path.exists(tmp_path):
-                try:
-                    os.unlink(tmp_path)
-                except OSError:
-                    pass
-            raise
+        atomic_write_text(self._ledger_path, content)
+        self._ledger_cache = ledger
+        self._ledger_cache_time = time.monotonic()
 
     def _today_total(self) -> int:
         # BUG-5: read against the session's baseline date (which tracks the day

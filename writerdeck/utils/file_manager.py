@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import logging
-import os
 import re
-import tempfile
 import time
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
+
+from writerdeck.utils.atomic import atomic_write_text
 
 if TYPE_CHECKING:
     from writerdeck.core.document import Document
@@ -26,33 +26,6 @@ TRASH_DIR_NAME = ".trash"
 TRASH_KEEP = 50
 # Trash file names are ``<flat>.<time_ns><suffix>``.
 _TRASH_NAME_RE = re.compile(r"^.+\.(\d+)(\.txt|\.md)$")
-
-
-def _atomic_write(path: Path, content: str) -> None:
-    """Write content to path atomically via temp file + rename."""
-    dir_fd = None
-    fd = -1
-    tmp_path = None
-    try:
-        fd, tmp_path = tempfile.mkstemp(dir=str(path.parent), suffix=".tmp")
-        os.write(fd, content.encode("utf-8"))
-        os.fsync(fd)
-        os.close(fd)
-        fd = -1
-        os.rename(tmp_path, str(path))
-        tmp_path = None
-    except Exception:
-        if fd >= 0:
-            try:
-                os.close(fd)
-            except OSError:
-                pass
-        if tmp_path and os.path.exists(tmp_path):
-            try:
-                os.unlink(tmp_path)
-            except OSError:
-                pass
-        raise
 
 
 class FileManager:
@@ -93,7 +66,7 @@ class FileManager:
     def save(self, doc: Document) -> Path:
         path = self._doc_save_path(doc)
         path.parent.mkdir(parents=True, exist_ok=True)
-        _atomic_write(path, doc.text)
+        atomic_write_text(path, doc.text)
         # Remember the suffix we just wrote so subsequent saves/autosaves stay
         # on it (a new .md doc must not fork into a .txt on its second save).
         doc.loaded_suffix = path.suffix
@@ -113,24 +86,18 @@ class FileManager:
         # autosave exists, fall back to the resolved doc suffix.
         doc.loaded_suffix = path.suffix
 
-        # Recovery: prefer autosave if it's newer
-        if autosave_path.exists() and path.exists():
-            if autosave_path.stat().st_mtime > path.stat().st_mtime:
-                text = autosave_path.read_text(encoding="utf-8")
-                doc.load(text, name)
-                doc.dirty = True  # Mark dirty so user knows it's recovered
-                logger.info("Recovered from autosave: %s", autosave_path)
-                return
-
-        if path.exists():
+        # Recovery: any autosave that exists wins, whatever the mtimes say.
+        # save() deletes the autosave, so one that survives was written after
+        # the last explicit save; mtimes are unreliable (the Pi has no RTC).
+        if autosave_path.exists():
+            text = autosave_path.read_text(encoding="utf-8")
+            doc.load(text, name)
+            doc.dirty = True  # Mark dirty so user knows it's recovered
+            logger.info("Recovered from autosave: %s", autosave_path)
+        elif path.exists():
             text = path.read_text(encoding="utf-8")
             doc.load(text, name)
             logger.info("Loaded %s", path)
-        elif autosave_path.exists():
-            text = autosave_path.read_text(encoding="utf-8")
-            doc.load(text, name)
-            doc.dirty = True
-            logger.info("Loaded from autosave: %s", autosave_path)
 
     def maybe_autosave(self, doc: Document) -> None:
         if not doc.dirty:
@@ -322,7 +289,7 @@ class FileManager:
     def _autosave(self, doc: Document) -> None:
         path = self._autosave_path(doc.name)
         path.parent.mkdir(parents=True, exist_ok=True)
-        _atomic_write(path, doc.text)
+        atomic_write_text(path, doc.text)
         logger.debug("Autosaved %s", path)
 
     def _doc_save_path(self, doc: Document) -> Path:
