@@ -149,6 +149,79 @@ def test_every_mode_types_with_partials(app_factory, mode):
 
 - [ ] **Step 4: Commit** — `test: add typing contract harness and tests`
 
+### Task 1b: Wrap cache must not thrash on long documents
+
+Found by Task 1's contract: `writerdeck/utils/text_wrapper.py:59-60` clears the whole `_wrap_cache` whenever it holds 2000 entries. A document with more than 2000 distinct non-empty lines therefore re-wraps every line on every keystroke (measured: 3000 `_wrap_single_line` calls for one key on a 3000-line document).
+
+`text_wrapper.py` is a frozen hot-path file; this task is the supervisor's written go-ahead to edit `wrap_lines` and the cache constant only. Do not touch `_wrap_single_line`, `_break_word`, `_text_width` or `_char_width_cache`.
+
+**Files:**
+- Modify: `writerdeck/utils/text_wrapper.py` (`wrap_lines`, new constant)
+- Modify: `writerdeck/utils/CLAUDE.md:8` (the "bounded to 2000 entries" sentence)
+- Test: `tests/test_text_wrapper.py`
+
+**Interfaces:**
+- Produces: module constant `_WRAP_CACHE_MIN = 4096` in `text_wrapper.py`. `wrap_lines` signature and return value are unchanged.
+
+- [ ] **Step 1: Write the failing tests** (in `tests/test_text_wrapper.py`, using the existing `isolate_wrap_cache` fixture pattern)
+
+```python
+def test_large_document_is_not_rewrapped_on_next_call(monkeypatch):
+    lines = [f"line number {i} with some words" for i in range(3000)]
+    wrap_lines(lines, 0, 0, "Hack", 14, 784)
+    # wrap text_wrapper._wrap_single_line with a call counter (wraps the real function)
+    wrap_lines(lines, 0, 0, "Hack", 14, 784)
+    assert counter.calls == 0
+
+def test_editing_one_line_of_a_large_document_rewraps_only_that_line(monkeypatch):
+    lines = [f"line number {i} with some words" for i in range(3000)]
+    wrap_lines(lines, 0, 0, "Hack", 14, 784)
+    lines[1500] += "x"
+    # counter as above
+    wrap_lines(lines, 1500, 0, "Hack", 14, 784)
+    assert counter.calls == 1
+
+def test_cache_stays_bounded_under_many_edits():
+    lines = ["a stable line", "edited "]
+    for i in range(3 * _WRAP_CACHE_MIN):
+        lines[1] = f"edited {i}"
+        wrap_lines(lines, 1, 0, "Hack", 14, 784)
+    assert len(_wrap_cache) <= _WRAP_CACHE_MIN
+
+def test_prune_keeps_the_current_document(monkeypatch):
+    lines = ["a stable line", "edited "]
+    for i in range(_WRAP_CACHE_MIN + 5):
+        lines[1] = f"edited {i}"
+        wrap_lines(lines, 1, 0, "Hack", 14, 784)
+    # counter as above
+    wrap_lines(lines, 1, 0, "Hack", 14, 784)
+    assert counter.calls == 0
+```
+
+- [ ] **Step 2: Run them** — `python -m pytest -q --no-cov tests/test_text_wrapper.py`. Expected: the first, second and (depending on timing of the clear) fourth FAIL; `_WRAP_CACHE_MIN` import fails until Step 3.
+
+- [ ] **Step 3: Implement in `wrap_lines`**
+
+  - Remove the `if len(_wrap_cache) >= 2000: _wrap_cache.clear()` lines. A cache miss now only computes and stores.
+  - After the loop over `doc_lines` (still inside the `perf.time("wrap_lines")` block), prune when the cache has outgrown the document:
+
+```python
+limit = max(_WRAP_CACHE_MIN, 2 * len(doc_lines))
+if len(_wrap_cache) > limit:
+    live = {(line, font_family, font_size, max_width_px) for line in doc_lines if line}
+    for key in [k for k in _wrap_cache if k not in live]:
+        del _wrap_cache[key]
+```
+
+  Why this shape: no extra work on a cache hit (the per-keystroke path stays exactly as cheap as today); the prune is O(document) but runs at most once per `limit - live` new entries, and it never evicts a line of the document being wrapped, so it cannot thrash. Do not replace it with LRU bookkeeping on hits.
+  - `clear_wrap_cache()` is unchanged.
+
+- [ ] **Step 4: Run** — `python -m pytest -q --no-cov tests/test_text_wrapper.py tests/test_typing_contract.py`. Expected: all PASS, including `test_work_per_keystroke_is_bounded_on_long_document`. Report the measured `_wrap_single_line` call count for that contract test.
+
+- [ ] **Step 5: Update `writerdeck/utils/CLAUDE.md:8`** — replace "bounded to 2000 entries" with a description of the new rule (pruned to the current document's lines once it exceeds `max(4096, 2 × document lines)`).
+
+- [ ] **Step 6: Full suite, then commit** — `python -m pytest -q --no-cov` all pass, output with no new warnings; commit `perf: stop wrap cache from thrashing on documents over 2000 lines`.
+
 ### Task 2: Benchmark, baselines and the Pi protocol
 
 **Files:**
