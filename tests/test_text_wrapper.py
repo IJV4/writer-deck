@@ -9,6 +9,7 @@ from writerdeck.utils.text_wrapper import (
     _subline_offsets,
     _text_width,
     _wrap_cache,
+    _WRAP_CACHE_MIN,
     _wrap_single_line,
     clear_wrap_cache,
     map_selection,
@@ -387,9 +388,63 @@ def test_wrap_cache_different_font_size_is_different_key():
     assert len(_wrap_cache) == 2
 
 
-def test_wrap_cache_bounded_at_2000():
-    """Inserting 2001 unique lines keeps the cache at or below 2000 entries."""
-    for i in range(2001):
+def test_wrap_cache_bounded_for_single_line_documents():
+    """Many unique one-line documents never grow the cache past _WRAP_CACHE_MIN."""
+    for i in range(_WRAP_CACHE_MIN + 1):
         unique_line = f"unique line content number {i:05d}"
         wrap_lines([unique_line], 0, 0, "Hack", 14, 800)
-    assert len(_wrap_cache) <= 2000
+    assert len(_wrap_cache) <= _WRAP_CACHE_MIN
+
+
+class _CallCounter:
+    def __init__(self):
+        self.calls = 0
+
+
+def _count_single_line_calls(monkeypatch):
+    from writerdeck.utils import text_wrapper
+
+    counter = _CallCounter()
+    real = text_wrapper._wrap_single_line
+
+    def counting(*args, **kwargs):
+        counter.calls += 1
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(text_wrapper, "_wrap_single_line", counting)
+    return counter
+
+
+def test_large_document_is_not_rewrapped_on_next_call(monkeypatch):
+    lines = [f"line number {i} with some words" for i in range(3000)]
+    wrap_lines(lines, 0, 0, "Hack", 14, 784)
+    counter = _count_single_line_calls(monkeypatch)
+    wrap_lines(lines, 0, 0, "Hack", 14, 784)
+    assert counter.calls == 0
+
+
+def test_editing_one_line_of_a_large_document_rewraps_only_that_line(monkeypatch):
+    lines = [f"line number {i} with some words" for i in range(3000)]
+    wrap_lines(lines, 0, 0, "Hack", 14, 784)
+    lines[1500] += "x"
+    counter = _count_single_line_calls(monkeypatch)
+    wrap_lines(lines, 1500, 0, "Hack", 14, 784)
+    assert counter.calls == 1
+
+
+def test_cache_stays_bounded_under_many_edits():
+    lines = ["a stable line", "edited "]
+    for i in range(3 * _WRAP_CACHE_MIN):
+        lines[1] = f"edited {i}"
+        wrap_lines(lines, 1, 0, "Hack", 14, 784)
+    assert len(_wrap_cache) <= _WRAP_CACHE_MIN
+
+
+def test_prune_keeps_the_current_document(monkeypatch):
+    lines = ["a stable line", "edited "]
+    for i in range(_WRAP_CACHE_MIN + 5):
+        lines[1] = f"edited {i}"
+        wrap_lines(lines, 1, 0, "Hack", 14, 784)
+    counter = _count_single_line_calls(monkeypatch)
+    wrap_lines(lines, 1, 0, "Hack", 14, 784)
+    assert counter.calls == 0

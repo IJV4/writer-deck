@@ -5,7 +5,7 @@ Migrated out of the root `CLAUDE.md` (2026-08-15) so it only loads when working 
 
 #### Text wrapping (`writerdeck/utils/text_wrapper.py`)
 
-`wrap_lines()` caches each wrapped physical line's result in `_wrap_cache` (bounded to 2000 entries,
+`wrap_lines()` caches each wrapped physical line's result in `_wrap_cache` (pruned to the current document's lines once it exceeds `max(4096, 2 × document lines)`,
 cleared on font change via `clear_wrap_cache()`). Within `_wrap_single_line`/`_break_word`,
 `_text_width()` measures width by summing a memoized per-`(font, character)` cache rather than
 calling `font.getlength()`/`getbbox()` on whole (sub)strings — both the character-break and

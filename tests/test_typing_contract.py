@@ -78,4 +78,4 @@ def test_work_per_keystroke_is_bounded_on_long_document(app_factory, monkeypatch
 def test_every_mode_types_with_partials(app_factory, mode):
     app, drv = app_factory(text=long_document(50), mode=mode)
     type_text(app, "abcdefghij")
-    assert "full" not in drv.kinds() and "clean" not in drv.kinds()
+    assert drv.kinds() == ["partial"] * 10

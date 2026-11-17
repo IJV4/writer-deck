@@ -5,6 +5,7 @@ from __future__ import annotations
 from writerdeck.display.fonts import get_font
 from writerdeck.utils.perf import get_perf
 
+_WRAP_CACHE_MIN = 4096
 _wrap_cache: dict[tuple[str, str, int, int], list[str]] = {}
 
 
@@ -56,8 +57,6 @@ def wrap_lines(
             cache_key = (line, font_family, font_size, max_width_px)
             sub_lines = _wrap_cache.get(cache_key)
             if sub_lines is None:
-                if len(_wrap_cache) >= 2000:
-                    _wrap_cache.clear()
                 sub_lines = _wrap_single_line(line, font, max_width_px)
                 _wrap_cache[cache_key] = sub_lines
             offsets = _subline_offsets(line, sub_lines)
@@ -79,6 +78,12 @@ def wrap_lines(
             for sub, start in zip(sub_lines, offsets):
                 row_map.append((line_idx, start))
                 wrapped.append(sub)
+
+        limit = max(_WRAP_CACHE_MIN, 2 * len(doc_lines))
+        if len(_wrap_cache) > limit:
+            live = {(line, font_family, font_size, max_width_px) for line in doc_lines if line}
+            for key in [k for k in _wrap_cache if k not in live]:
+                del _wrap_cache[key]
 
     return wrapped, new_cursor_line, new_cursor_col, row_map
 

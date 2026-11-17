@@ -150,7 +150,12 @@ def make_app(
 
 
 def press(app: App, action: KeyAction, char: str = "") -> None:
-    """Mirror one main-loop iteration for one key."""
+    """Mirror one main-loop iteration for one key.
+
+    Renders once per key, whereas the real loop batches all queued keys into
+    one render. It also omits the loop's exception guards and its sleep and
+    battery branches, so failures surface loudly instead of being swallowed.
+    """
     app._on_any_key()
     changed = app._handle_action(action, char)
     app._file_mgr.maybe_autosave(app._doc)
