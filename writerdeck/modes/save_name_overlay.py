@@ -52,4 +52,5 @@ class SaveNameOverlay(Overlay):
             margin_bottom=base_frame.margin_bottom,
             margin_left=base_frame.margin_left,
             title=base_frame.title,
+            status_message=base_frame.status_message,
         )

@@ -1366,6 +1366,20 @@ class TestNoSilentOverwrite:
         assert app._status.current == "Name already exists"
         assert app._doc.name == original_name
 
+    def test_save_as_collision_message_reaches_renderer(self, tmp_path):
+        from PIL import Image
+        from writerdeck.input.keymapper import KeyAction
+        from writerdeck.modes.save_name_overlay import SaveNameOverlay
+        (tmp_path / "old.txt").write_text("OLD")
+        app = _make_app_with(tmp_path)
+        app._overlay = SaveNameOverlay("old")
+        app._dispatch(KeyAction.ENTER, "")
+        with patch("writerdeck.core.app.render",
+                   return_value=Image.new("1", (800, 480), 1)) as mock_render:
+            app._render_and_refresh(force_full=True)
+        frame = mock_render.call_args.args[0]
+        assert frame.status_message == "Name already exists"
+
     def test_save_as_free_name_saves_and_closes(self, tmp_path):
         from writerdeck.input.keymapper import KeyAction
         from writerdeck.modes.save_name_overlay import SaveNameOverlay

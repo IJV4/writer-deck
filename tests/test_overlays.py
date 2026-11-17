@@ -313,3 +313,11 @@ class TestFilePickerRenameCollision:
         assert picker._mode == "move"
         frame = picker.render(_base_frame())
         assert any("Name already exists" in line for line in frame.text_lines)
+
+
+def test_save_name_overlay_keeps_status_message():
+    from writerdeck.modes.save_name_overlay import SaveNameOverlay
+    base = _base_frame()
+    base.status_message = "Name already exists"
+    frame = SaveNameOverlay("x").render(base)
+    assert frame.status_message == "Name already exists"
