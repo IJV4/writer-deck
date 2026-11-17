@@ -6,7 +6,15 @@ import os
 import time
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 from writerdeck.core.config import Config, _deep_merge
+
+
+@pytest.fixture(autouse=True)
+def _isolated_home(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A font pick persists UI state; never touch the developer's real ~/.config."""
+    monkeypatch.setenv("HOME", str(tmp_path_factory.mktemp("home")))
 
 
 def _make_config(overrides: dict | None = None) -> Config:
@@ -295,6 +303,20 @@ class TestOverlayDispatch:
         app = self._make_app(tmp_path)
         app._handle_overlay_result({"font": "Courier"})
         assert app._config._data["font_family"] == "Courier"
+
+    def test_font_pick_persists(self, tmp_path):
+        from writerdeck.core.ui_state import load_ui_state
+
+        app = self._make_app(tmp_path)
+        app._handle_overlay_result({"font": "Courier"})
+        assert load_ui_state() == {"font_family": "Courier"}
+
+    def test_font_pick_save_failure_shows_status(self, tmp_path):
+        app = self._make_app(tmp_path)
+        with patch("writerdeck.core.app.save_ui_state", side_effect=OSError("disk full")):
+            app._handle_overlay_result({"font": "Courier"})
+        assert app._config._data["font_family"] == "Courier"
+        assert app._status.current == "Could not save font choice"
 
     def test_handle_overlay_result_find(self, tmp_path):
         app = self._make_app(tmp_path)

@@ -2,9 +2,23 @@
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
+from typing import Any
 
-from writerdeck.core.config import Config, _deep_merge, _validate
+import pytest
+import yaml
+
+from writerdeck.core.config import Config, _deep_merge, _validate, load_config
+from writerdeck.core.ui_state import save_ui_state
+
+_REPO_ROOT = Path(__file__).resolve().parent.parent
+
+
+@pytest.fixture(autouse=True)
+def _isolated_home(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Never read or write the developer's real ~/.config/writer-deck."""
+    monkeypatch.setenv("HOME", str(tmp_path_factory.mktemp("home")))
 
 
 class TestValidation:
@@ -390,3 +404,106 @@ class TestLoadConfig:
             assert load_config() is cfg
         finally:
             config_module._instance = old_instance
+
+
+def _default_yaml() -> dict[str, Any]:
+    data: dict[str, Any] = yaml.safe_load((_REPO_ROOT / "config_default.yaml").read_text())
+    return data
+
+
+def _root_with_user_config(tmp_path: Path, user: dict[str, Any]) -> Path:
+    (tmp_path / "config_default.yaml").write_text((_REPO_ROOT / "config_default.yaml").read_text())
+    (tmp_path / "config.yaml").write_text(yaml.dump(user))
+    return tmp_path
+
+
+class TestRejectBadValues:
+    def test_out_of_range_value_falls_back_to_default(self, tmp_path: Path) -> None:
+        root = _root_with_user_config(tmp_path, {"font_size": 500})
+        assert load_config(root).font_size == 14
+
+    def test_wrong_type_falls_back_to_default(self, tmp_path: Path) -> None:
+        root = _root_with_user_config(tmp_path, {"autosave_interval_seconds": "soon"})
+        expected = _default_yaml()["autosave_interval_seconds"]
+        assert load_config(root).autosave_interval_seconds == expected
+
+    def test_bool_rejected_for_numeric_key(self, tmp_path: Path) -> None:
+        root = _root_with_user_config(tmp_path, {"font_size": True})
+        assert load_config(root).font_size == 14
+
+    def test_warning_names_the_key(self, tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+        root = _root_with_user_config(tmp_path, {"font_size": 500})
+        with caplog.at_level(logging.WARNING):
+            load_config(root)
+        assert any("font_size" in r.getMessage() for r in caplog.records)
+
+    def test_valid_values_and_unknown_keys_survive(self, tmp_path: Path) -> None:
+        root = _root_with_user_config(tmp_path, {"font_size": 20, "my_extra": 1})
+        cfg = load_config(root)
+        assert cfg.font_size == 20
+        assert cfg.get("my_extra") == 1
+
+    def test_nested_dict_still_merges(self, tmp_path: Path) -> None:
+        root = _root_with_user_config(tmp_path, {"sleep_tiers": {"display_off_minutes": 7}})
+        tiers = load_config(root).sleep_tiers
+        assert tiers["display_off_minutes"] == 7
+        assert tiers["cpu_powersave_minutes"] == 15
+
+    def test_shutdown_not_below_warning_reverts_both(self, tmp_path: Path) -> None:
+        root = _root_with_user_config(
+            tmp_path, {"battery_warning_percent": 10, "battery_shutdown_percent": 15}
+        )
+        cfg = load_config(root)
+        assert (cfg.battery_warning_percent, cfg.battery_shutdown_percent) == (15, 10)
+
+    def test_shutdown_equal_to_warning_reverts_both(self, tmp_path: Path) -> None:
+        root = _root_with_user_config(
+            tmp_path, {"battery_warning_percent": 12, "battery_shutdown_percent": 12}
+        )
+        cfg = load_config(root)
+        assert (cfg.battery_warning_percent, cfg.battery_shutdown_percent) == (15, 10)
+
+
+class TestAccessorFallbacks:
+    def test_accessor_fallbacks_match_default_yaml(self) -> None:
+        empty = Config({})
+        checked = 0
+        for key, expected in _default_yaml().items():
+            if key == "documents_dir" or not hasattr(Config, key):
+                continue
+            try:
+                actual = getattr(empty, key)
+            except KeyError:
+                continue  # accessor has no fallback; nothing to compare
+            assert actual == expected, f"{key}: fallback {actual!r} != yaml {expected!r}"
+            checked += 1
+        assert checked >= 8  # guards against the loop silently checking nothing
+
+
+class TestFontPersistence:
+    def test_font_choice_survives_restart(self, tmp_path: Path) -> None:
+        from writerdeck.display.fonts import list_available_fonts
+
+        fonts = list_available_fonts()
+        if not fonts:
+            pytest.skip("no fonts installed")
+        save_ui_state({"font_family": fonts[0]})
+        root = _root_with_user_config(tmp_path, {})
+        assert load_config(root).font_family == fonts[0]
+
+    def test_unknown_font_in_ui_state_is_ignored(self, tmp_path: Path) -> None:
+        save_ui_state({"font_family": "No Such Font Family"})
+        root = _root_with_user_config(tmp_path, {})
+        assert load_config(root).font_family == "Hack"
+
+    def test_corrupt_ui_state_is_ignored(self, tmp_path: Path) -> None:
+        path = Path("~/.config/writer-deck/ui_state.json").expanduser()
+        path.parent.mkdir(parents=True)
+        path.write_text("{not json")
+        root = _root_with_user_config(tmp_path, {})
+        assert load_config(root).font_family == "Hack"
+
+    def test_set_runtime_sets_value_in_memory(self) -> None:
+        cfg = Config({"font_family": "Hack"})
+        cfg.set_runtime("font_family", "Courier")
+        assert cfg.font_family == "Courier"

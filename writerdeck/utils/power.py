@@ -23,7 +23,7 @@ class Power:
         self,
         socket_path: str = "/tmp/pisugar-server.sock",
         warning_pct: int = 15,
-        shutdown_pct: int = 3,
+        shutdown_pct: int = 10,
         check_interval: int = 60,
         enabled: bool = True,
     ) -> None:

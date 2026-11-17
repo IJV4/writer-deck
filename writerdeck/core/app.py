@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Any
 from writerdeck.core.config import get_config
 from writerdeck.core.document import Document
 from writerdeck.core.session import Session
+from writerdeck.core.ui_state import save_ui_state
 from writerdeck.display.driver import DisplayDriver, DisplayError, create_driver
 from writerdeck.display.refresh_manager import RefreshManager
 from writerdeck.display.renderer import render
@@ -562,7 +563,12 @@ class App:
                 # don't linger (see below).
                 scroll_offset = getattr(self._mode, "_scroll_offset", 0)
                 self._mode.on_exit()
-                self._config._data["font_family"] = result["font"]
+                self._config.set_runtime("font_family", result["font"])
+                try:
+                    save_ui_state({"font_family": result["font"]})
+                except OSError as exc:
+                    logger.warning("Could not save font choice: %s", exc)
+                    self._status.show("Could not save font choice")
                 # Both caches key on id(font); a font swap can let an evicted +
                 # GC'd font's id be reused, so clear the wrap/width caches AND
                 # the glyph-bitmap cache to avoid rendering stale glyphs.

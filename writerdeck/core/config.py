@@ -9,6 +9,8 @@ from typing import Any
 
 import yaml
 
+from writerdeck.core.ui_state import load_ui_state
+
 logger = logging.getLogger(__name__)
 
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
@@ -44,6 +46,21 @@ _SCHEMA: dict[str, tuple[tuple[type, ...], tuple[Any, Any] | None]] = {
 }
 
 
+def _check_value(key: str, value: Any) -> str | None:
+    """Return a problem description for a schema key's value, or None if fine."""
+    expected_types, value_range = _SCHEMA[key]
+    # ``bool`` is an ``int`` subclass; it must not pass for a number.
+    if not isinstance(value, expected_types) or (
+        isinstance(value, bool) and bool not in expected_types
+    ):
+        return f"Config key {key!r}: expected {expected_types}, got {type(value).__name__}"
+    if value_range is not None and isinstance(value, (int, float)):
+        lo, hi = value_range
+        if not (lo <= value <= hi):
+            return f"Config key {key!r}: value {value} out of range [{lo}, {hi}]"
+    return None
+
+
 def _validate(data: dict[str, Any]) -> list[str]:
     """Validate config data. Returns list of warning messages."""
     warnings: list[str] = []
@@ -51,19 +68,26 @@ def _validate(data: dict[str, Any]) -> list[str]:
         if key not in _SCHEMA:
             warnings.append(f"Unknown config key: {key!r}")
             continue
-        expected_types, value_range = _SCHEMA[key]
-        if not isinstance(value, expected_types):
-            warnings.append(
-                f"Config key {key!r}: expected {expected_types}, got {type(value).__name__}"
-            )
-            continue
-        if value_range is not None and isinstance(value, (int, float)):
-            lo, hi = value_range
-            if not (lo <= value <= hi):
-                warnings.append(
-                    f"Config key {key!r}: value {value} out of range [{lo}, {hi}]"
-                )
+        problem = _check_value(key, value)
+        if problem is not None:
+            warnings.append(problem)
     return warnings
+
+
+def _drop_invalid(overrides: dict[str, Any]) -> dict[str, Any]:
+    """Return ``overrides`` without schema keys whose value is bad (logged)."""
+    kept: dict[str, Any] = {}
+    for key, value in overrides.items():
+        if key not in _SCHEMA:
+            logger.warning("Config: Unknown config key: %r", key)
+            kept[key] = value
+            continue
+        problem = _check_value(key, value)
+        if problem is not None:
+            logger.warning("Config: %s — ignoring it, using the default", problem)
+            continue
+        kept[key] = value
+    return kept
 
 
 def _deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
@@ -118,7 +142,7 @@ class Config:
 
     @property
     def display_screensaver_seconds(self) -> int:
-        return int(self._data.get("display_screensaver_seconds", 1800))
+        return int(self._data.get("display_screensaver_seconds", 300))
 
     @property
     def keyboard_device(self) -> str:
@@ -186,8 +210,41 @@ class Config:
     def enable_perf_metrics(self) -> bool:
         return bool(self._data.get("enable_perf_metrics", False))
 
+    def set_runtime(self, key: str, value: Any) -> None:
+        """Set an in-memory value (no validation, no persistence)."""
+        self._data[key] = value
+
     def get(self, key: str, default: Any = None) -> Any:
         return self._data.get(key, default)
+
+
+def _check_battery_levels(data: dict[str, Any], base: dict[str, Any]) -> None:
+    """Shutdown must be below warning; otherwise restore both defaults."""
+    warn = data.get("battery_warning_percent")
+    shut = data.get("battery_shutdown_percent")
+    if not isinstance(warn, (int, float)) or not isinstance(shut, (int, float)):
+        return
+    if shut >= warn:
+        logger.warning(
+            "Config: battery_shutdown_percent (%s) must be below "
+            "battery_warning_percent (%s) — using the defaults for both",
+            shut,
+            warn,
+        )
+        for key in ("battery_warning_percent", "battery_shutdown_percent"):
+            if key in base:
+                data[key] = base[key]
+            else:
+                data.pop(key, None)
+
+
+def _apply_ui_state(data: dict[str, Any]) -> None:
+    """Overlay choices made on the device. Only an installed font is accepted."""
+    from writerdeck.display.fonts import list_available_fonts
+
+    family = load_ui_state().get("font_family")
+    if isinstance(family, str) and family in list_available_fonts():
+        data["font_family"] = family
 
 
 def load_config(project_root: Path | None = None) -> Config:
@@ -221,11 +278,18 @@ def load_config(project_root: Path | None = None) -> Config:
         )
         data = {}
 
+    base = dict(data)
     if user_path.exists():
         try:
             with open(user_path) as f:
                 overrides = yaml.safe_load(f) or {}
-            data = _deep_merge(data, overrides)
+            if isinstance(overrides, dict):
+                data = _deep_merge(data, _drop_invalid(overrides))
+            else:
+                logger.warning(
+                    "Config: IGNORING user config %s (not a mapping) — using defaults",
+                    user_path,
+                )
         except (yaml.YAMLError, OSError) as exc:
             # A hand-edited user config.yaml with a syntax error must not crash
             # the app at startup. Warn loudly and ignore the broken file,
@@ -236,10 +300,8 @@ def load_config(project_root: Path | None = None) -> Config:
                 exc,
             )
 
-    # Validate and log warnings
-    warnings = _validate(data)
-    for w in warnings:
-        logger.warning("Config: %s", w)
+    _check_battery_levels(data, base)
+    _apply_ui_state(data)
 
     _instance = Config(data)
     return _instance
