@@ -511,19 +511,121 @@ class TestFileManagerRename:
 
 
 class TestFileManagerDelete:
-    def test_deletes_file(self, tmp_path):
+    def test_delete_moves_to_trash(self, tmp_path):
         fm = FileManager(tmp_path)
-        (tmp_path / "doc.txt").write_text("content")
-        fm.delete("doc")
-        assert not (tmp_path / "doc.txt").exists()
+        (tmp_path / "a.txt").write_text("A")
+        fm.delete("a")
+        assert not (tmp_path / "a.txt").exists()
+        assert [p.read_text() for p in (tmp_path / ".trash").glob("a.*.txt")] == ["A"]
 
-    def test_deletes_autosave_too(self, tmp_path):
+    def test_delete_moves_autosave_to_trash_too(self, tmp_path):
         fm = FileManager(tmp_path)
         (tmp_path / "doc.txt").write_text("content")
         (tmp_path / "doc.autosave").write_text("autosave")
         fm.delete("doc")
         assert not (tmp_path / "doc.txt").exists()
         assert not (tmp_path / "doc.autosave").exists()
+        [doc] = (tmp_path / ".trash").glob("doc.*.txt")
+        side = tmp_path / ".trash" / (doc.name + ".autosave")
+        assert side.read_text() == "autosave"
+
+    def test_delete_nested_document(self, tmp_path):
+        fm = FileManager(tmp_path)
+        (tmp_path / "projects").mkdir()
+        (tmp_path / "projects" / "novel.md").write_text("N")
+        fm.delete("projects/novel")
+        assert not (tmp_path / "projects" / "novel.md").exists()
+        [moved] = (tmp_path / ".trash").glob("projects__novel.*.md")
+        assert moved.read_text() == "N"
+
+    def test_trash_is_not_most_recent(self, tmp_path):
+        fm = FileManager(tmp_path)
+        (tmp_path / "a.txt").write_text("A")
+        fm.delete("a")
+        assert fm.most_recent_document() is None
+
+    def test_trash_not_listed(self, tmp_path):
+        fm = FileManager(tmp_path)
+        (tmp_path / "a.txt").write_text("A")
+        fm.delete("a")
+        assert fm.list_entries() == []
+
+    def test_trash_is_pruned_to_newest_50(self, tmp_path):
+        fm = FileManager(tmp_path)
+        for i in range(55):
+            (tmp_path / "a.txt").write_text(str(i))
+            fm.delete("a")
+        kept = list((tmp_path / ".trash").glob("*.txt"))
+        assert len(kept) == 50
+        assert sorted(int(p.read_text()) for p in kept) == list(range(5, 55))
+
+    def test_prune_removes_autosave_sidecar_of_pruned_document(self, tmp_path):
+        fm = FileManager(tmp_path)
+        for i in range(52):
+            (tmp_path / "a.txt").write_text(str(i))
+            (tmp_path / "a.autosave").write_text(str(i))
+            fm.delete("a")
+        trash = tmp_path / ".trash"
+        assert len(list(trash.glob("*.txt"))) == 50
+        assert len(list(trash.glob("*.autosave"))) == 50
+
+    def test_prune_orders_by_name_timestamp_not_mtime(self, tmp_path):
+        fm = FileManager(tmp_path)
+        trash = tmp_path / ".trash"
+        trash.mkdir()
+        # Oldest by name timestamp, but newest by mtime.
+        oldest = trash / "old.1.txt"
+        oldest.write_text("x")
+        for n in range(2, 52):
+            (trash / f"b.{n}.txt").write_text("x")
+        (tmp_path / "a.txt").write_text("A")
+        fm.delete("a")
+        assert not oldest.exists()
+        assert len(list(trash.glob("*.txt"))) == 50
+
+    def test_prune_ignores_unparseable_names_and_subdirs(self, tmp_path):
+        fm = FileManager(tmp_path)
+        trash = tmp_path / ".trash"
+        trash.mkdir()
+        (trash / "notes.txt").write_text("keep")
+        (trash / "x.y.txt").write_text("keep")
+        sub = trash / "sub.1.txt"
+        sub.mkdir()
+        for i in range(55):
+            (tmp_path / "a.txt").write_text(str(i))
+            fm.delete("a")
+        assert (trash / "notes.txt").exists()
+        assert (trash / "x.y.txt").exists()
+        assert sub.is_dir()
+
+    def test_deleting_same_name_twice_keeps_both(self, tmp_path):
+        fm = FileManager(tmp_path)
+        (tmp_path / "a.txt").write_text("1")
+        fm.delete("a")
+        (tmp_path / "a.txt").write_text("2")
+        fm.delete("a")
+        trash = tmp_path / ".trash"
+        assert sorted(p.read_text() for p in trash.glob("a.*.txt")) == ["1", "2"]
+
+    def test_trash_name_never_overwrites_existing(self, tmp_path, monkeypatch):
+        fm = FileManager(tmp_path)
+        monkeypatch.setattr("writerdeck.utils.file_manager.time.time_ns", lambda: 1000)
+        (tmp_path / "a.txt").write_text("1")
+        fm.delete("a")
+        (tmp_path / "a.txt").write_text("2")
+        fm.delete("a")
+        trash = tmp_path / ".trash"
+        assert (trash / "a.1000.txt").read_text() == "1"
+        assert (trash / "a.1001.txt").read_text() == "2"
+
+    def test_delete_traversal_name_raises_and_moves_nothing(self, tmp_path):
+        docs = tmp_path / "docs"
+        fm = FileManager(docs)
+        (tmp_path / "outside.txt").write_text("secret")
+        with pytest.raises(ValueError):
+            fm.delete("../outside")
+        assert (tmp_path / "outside.txt").read_text() == "secret"
+        assert not (docs / ".trash").exists()
 
     def test_delete_missing_file_does_not_raise(self, tmp_path):
         fm = FileManager(tmp_path)
@@ -531,6 +633,14 @@ class TestFileManagerDelete:
 
 
 class TestFileManagerMostRecent:
+    def test_ignores_dotted_folders_but_works_under_dotted_docs_dir(self, tmp_path):
+        docs = tmp_path / ".local" / "docs"
+        fm = FileManager(docs)
+        (docs / "keep.txt").write_text("k")
+        (docs / ".hidden").mkdir()
+        (docs / ".hidden" / "newer.txt").write_text("n")
+        assert fm.most_recent_document() == "keep"
+
     def test_returns_none_when_empty(self, tmp_path):
         fm = FileManager(tmp_path)
         assert fm.most_recent_document() is None

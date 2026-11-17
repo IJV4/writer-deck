@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import tempfile
 import time
 from datetime import datetime
@@ -19,6 +20,12 @@ logger = logging.getLogger(__name__)
 # the first (.txt, the native format); an existing .md is loaded and saved back
 # in place rather than being read as empty and silently forked into a new .txt.
 _DOC_SUFFIXES = (".txt", ".md")
+
+# Deleted documents live in ``<docs>/.trash``; only the newest TRASH_KEEP stay.
+TRASH_DIR_NAME = ".trash"
+TRASH_KEEP = 50
+# Trash file names are ``<flat>.<time_ns><suffix>``.
+_TRASH_NAME_RE = re.compile(r"^.+\.(\d+)(\.txt|\.md)$")
 
 
 def _atomic_write(path: Path, content: str) -> None:
@@ -200,14 +207,55 @@ class FileManager:
         logger.info("Renamed %s -> %s", old_name, new_name)
 
     def delete(self, name: str) -> None:
-        """Delete a document and its autosave file."""
+        """Move a document (and its autosave, if any) into ``.trash``.
+
+        The trash file is ``<flat>.<time_ns><suffix>`` where ``<flat>`` is the
+        name with ``/`` replaced by ``__``. Only the newest ``TRASH_KEEP``
+        trashed documents are kept.
+        """
         path = self._doc_path(name)
-        if path.exists():
-            path.unlink()
         auto = self._autosave_path(name)
+        if not path.exists() and not auto.exists():
+            return
+        trash = self._dir / TRASH_DIR_NAME
+        trash.mkdir(exist_ok=True)
+        flat = name.replace("/", "__")
+        stamp = time.time_ns()
+        while True:
+            target = trash / f"{flat}.{stamp}{path.suffix}"
+            sidecar = trash / f"{target.name}.autosave"
+            if not target.exists() and not sidecar.exists():
+                break
+            stamp += 1
+        if path.exists():
+            path.rename(target)
         if auto.exists():
-            auto.unlink()
-        logger.info("Deleted %s", name)
+            auto.rename(sidecar)
+        logger.info("Moved %s to trash as %s", name, target.name)
+        self._prune_trash(trash)
+
+    def _prune_trash(self, trash: Path) -> None:
+        """Unlink all but the newest TRASH_KEEP trashed documents.
+
+        Ordered by the ``<time_ns>`` field in the file name. Only regular
+        files directly inside ``trash`` whose name parses are touched.
+        """
+        stamped: list[tuple[int, Path]] = []
+        try:
+            for p in trash.iterdir():
+                m = _TRASH_NAME_RE.match(p.name)
+                if m and p.is_file() and not p.is_symlink():
+                    stamped.append((int(m.group(1)), p))
+        except OSError:
+            return
+        stamped.sort(key=lambda item: (item[0], item[1].name), reverse=True)
+        for _, p in stamped[TRASH_KEEP:]:
+            for victim in (p, p.with_name(p.name + ".autosave")):
+                try:
+                    if victim.is_file() and not victim.is_symlink():
+                        victim.unlink()
+                except OSError:
+                    logger.warning("Could not prune trash file %s", victim)
 
     def most_recent_document(self) -> str | None:
         """Return the name of the most recently modified document."""
@@ -218,7 +266,11 @@ class FileManager:
                 continue
             if p.suffix not in (".txt", ".md"):
                 continue
-            if p.name.startswith(".") or p.name.endswith(".tmp"):
+            if p.name.endswith(".tmp"):
+                continue
+            # Skip hidden files and folders (e.g. .trash), judged relative to
+            # the documents dir so a dotted documents dir itself still works.
+            if any(part.startswith(".") for part in p.relative_to(self._dir).parts):
                 continue
             try:
                 mtime = p.stat().st_mtime

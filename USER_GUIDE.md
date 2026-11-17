@@ -184,6 +184,8 @@ Overlays appear on top of the current text and capture all keyboard input until 
 
 Lists all documents in the documents directory. Navigate with Up/Down arrows, press Enter to open, Escape to cancel.
 
+Deleting a document does not erase it. It is moved to a `.trash` folder inside the documents folder, and the newest 50 deleted documents are kept. To get one back, copy it out of `.trash` over SSH.
+
 ### Font Picker (Ctrl+Shift+F)
 
 Lists installed system fonts (`.ttf` and `.otf`), one entry per family — weight/style

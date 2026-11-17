@@ -24,6 +24,24 @@ class TestExportDocuments:
         exported = list((target / "writer-deck").iterdir())
         assert len(exported) == 2
 
+    def test_export_skips_trash(self, tmp_path):
+        docs_dir = tmp_path / "docs"
+        (docs_dir / ".trash").mkdir(parents=True)
+        (docs_dir / ".trash" / "a.123.txt").write_text("gone")
+        (docs_dir / "keep.txt").write_text("keep")
+        usb = tmp_path / "usb"
+        usb.mkdir()
+        assert export_documents(docs_dir, usb) == 1
+        assert not (usb / "writer-deck" / ".trash").exists()
+
+    def test_export_works_under_dotted_docs_dir(self, tmp_path):
+        docs_dir = tmp_path / ".local" / "docs"
+        docs_dir.mkdir(parents=True)
+        (docs_dir / "keep.txt").write_text("keep")
+        usb = tmp_path / "usb"
+        usb.mkdir()
+        assert export_documents(docs_dir, usb) == 1
+
     def test_export_copies_md(self, tmp_path):
         docs_dir = tmp_path / "docs"
         docs_dir.mkdir()

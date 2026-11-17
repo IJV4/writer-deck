@@ -46,7 +46,11 @@ def export_documents(docs_dir: Path, target: Path) -> int:
         for src in docs_dir.rglob(pattern):
             if src.name.endswith(".autosave"):
                 continue
-            dst = export_dir / src.relative_to(docs_dir)
+            rel = src.relative_to(docs_dir)
+            # Skip hidden files and folders such as .trash.
+            if any(part.startswith(".") for part in rel.parts):
+                continue
+            dst = export_dir / rel
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(str(src), str(dst))
             count += 1
