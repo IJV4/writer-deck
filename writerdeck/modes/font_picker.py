@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 from writerdeck.input.keymapper import KeyAction
 from writerdeck.modes.base_mode import RenderFrame
 from writerdeck.modes.overlay import Overlay
+from writerdeck.modes.results import Cancelled, FontChosen, OverlayResult
 
 
 class FontPickerOverlay(Overlay):
@@ -18,9 +17,9 @@ class FontPickerOverlay(Overlay):
         self._fonts = fonts if fonts else [("Hack", "(no fonts found)")]
         self._selected = 0
 
-    def handle_input(self, action: KeyAction, char: str) -> Any | None:
+    def handle_input(self, action: KeyAction, char: str) -> OverlayResult | None:
         if action == KeyAction.ESCAPE:
-            return {}  # cancelled
+            return Cancelled()
         if action == KeyAction.ARROW_UP:
             self._selected = max(0, self._selected - 1)
             return None
@@ -28,7 +27,7 @@ class FontPickerOverlay(Overlay):
             self._selected = min(len(self._fonts) - 1, self._selected + 1)
             return None
         if action == KeyAction.ENTER:
-            return {"font": self._fonts[self._selected][0]}
+            return FontChosen(self._fonts[self._selected][0])
         return None
 
     def render(self, base_frame: RenderFrame) -> RenderFrame:

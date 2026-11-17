@@ -65,6 +65,19 @@ class BaseMode(ABC):
         # _last_page() doesn't need to know which pagination model is in use.
         self._last_total_pages: int = 1
 
+    @property
+    def scroll_offset(self) -> int:
+        """Continuous scroll offset (rows); only TypewriterMode consumes it."""
+        return self._scroll_offset
+
+    @scroll_offset.setter
+    def scroll_offset(self, value: int) -> None:
+        self._scroll_offset = value
+
+    def follow_cursor(self) -> None:
+        """Make paged modes snap back to the page holding the cursor."""
+        self._page_manual = False
+
     def on_enter(self) -> None:
         self._scroll_offset = 0
         self._current_page = 0

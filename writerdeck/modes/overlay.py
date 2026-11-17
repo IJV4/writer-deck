@@ -3,16 +3,16 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from typing import Any
 
 from writerdeck.input.keymapper import KeyAction
 from writerdeck.modes.base_mode import RenderFrame
+from writerdeck.modes.results import OverlayResult
 
 
 class Overlay(ABC):
     @abstractmethod
-    def handle_input(self, action: KeyAction, char: str) -> Any | None:
-        """Handle input. Return non-None to signal completion with a result."""
+    def handle_input(self, action: KeyAction, char: str) -> OverlayResult | None:
+        """Handle input. Return None while open, or a result when finished."""
         ...
 
     @abstractmethod

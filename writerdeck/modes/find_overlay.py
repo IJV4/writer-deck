@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 from writerdeck.input.keymapper import KeyAction
 from writerdeck.modes.base_mode import RenderFrame
 from writerdeck.modes.overlay import Overlay
+from writerdeck.modes.results import Cancelled, Find, OverlayResult
 
 
 class FindOverlay(Overlay):
@@ -15,9 +14,9 @@ class FindOverlay(Overlay):
         self._replace: str = ""
         self._in_replace_field: bool = False
 
-    def handle_input(self, action: KeyAction, char: str) -> Any | None:
+    def handle_input(self, action: KeyAction, char: str) -> OverlayResult | None:
         if action == KeyAction.ESCAPE:
-            return {}  # cancelled
+            return Cancelled()
 
         if action == KeyAction.CHAR:
             if self._in_replace_field:
@@ -37,8 +36,8 @@ class FindOverlay(Overlay):
             if not self._search:
                 return None
             if self._in_replace_field:
-                return {"find": self._search, "replace": self._replace}
-            return {"find": self._search}
+                return Find(self._search, self._replace)
+            return Find(self._search)
 
         # Tab switches between search and replace fields.
         # SWITCH_MODE_NEXT is Ctrl+Tab (works on the stdin backend); KeyAction.TAB

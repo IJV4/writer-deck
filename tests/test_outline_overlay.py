@@ -5,6 +5,7 @@ from __future__ import annotations
 from writerdeck.input.keymapper import KeyAction
 from writerdeck.modes.base_mode import RenderFrame
 from writerdeck.modes.outline_overlay import OutlineOverlay
+from writerdeck.modes.results import Cancelled, JumpToLine
 
 
 def _base_frame() -> RenderFrame:
@@ -53,14 +54,14 @@ class TestOutlineOverlayNavigation:
         overlay = OutlineOverlay(["intro", "# One", "body", "# Two"])
         overlay.handle_input(KeyAction.ARROW_DOWN, "")  # select "Two" (doc line 3)
         result = overlay.handle_input(KeyAction.ENTER, "")
-        assert result == {"jump_to_line": 3}
+        assert result == JumpToLine(3)
 
     def test_enter_with_no_headings_cancels(self):
         overlay = OutlineOverlay(["plain text"])
         result = overlay.handle_input(KeyAction.ENTER, "")
-        assert result == {}
+        assert result == Cancelled()
 
     def test_escape_cancels(self):
         overlay = OutlineOverlay(["# One"])
         result = overlay.handle_input(KeyAction.ESCAPE, "")
-        assert result == {}
+        assert result == Cancelled()

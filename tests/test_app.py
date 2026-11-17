@@ -9,6 +9,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from writerdeck.core.config import Config, _deep_merge
+from writerdeck.modes.results import Cancelled, Find, FontChosen, OpenDoc, Renamed, SaveAs
 
 
 @pytest.fixture(autouse=True)
@@ -275,7 +276,7 @@ class TestOverlayDispatch:
         # Create a doc file first
         doc_path = tmp_path / "my-doc.txt"
         doc_path.write_text("Hello from file")
-        app._handle_overlay_result({"open_doc": "my-doc"})
+        app._handle_overlay_result(OpenDoc("my-doc"))
         assert app._doc.name == "my-doc"
 
     def test_handle_overlay_result_rename_repoints_last_open(self, tmp_path):
@@ -283,10 +284,10 @@ class TestOverlayDispatch:
         # restart (previously only _doc.name was updated, leaving .last_open stale).
         app = self._make_app(tmp_path)
         (tmp_path / "my-doc.txt").write_text("content")
-        app._handle_overlay_result({"open_doc": "my-doc"})
+        app._handle_overlay_result(OpenDoc("my-doc"))
         # The file picker performs the on-disk rename, then returns the result.
         app._file_mgr.rename("my-doc", "renamed-doc")
-        app._handle_overlay_result({"renamed": {"from": "my-doc", "to": "renamed-doc"}})
+        app._handle_overlay_result(Renamed("my-doc", "renamed-doc"))
         assert app._doc.name == "renamed-doc"
         assert app._file_mgr.load_last_open() == "renamed-doc"
 
@@ -294,27 +295,27 @@ class TestOverlayDispatch:
         # Renaming a NON-active doc must not touch the active doc or .last_open.
         app = self._make_app(tmp_path)
         (tmp_path / "active.txt").write_text("a")
-        app._handle_overlay_result({"open_doc": "active"})
-        app._handle_overlay_result({"renamed": {"from": "other", "to": "other2"}})
+        app._handle_overlay_result(OpenDoc("active"))
+        app._handle_overlay_result(Renamed("other", "other2"))
         assert app._doc.name == "active"
         assert app._file_mgr.load_last_open() == "active"
 
     def test_handle_overlay_result_font(self, tmp_path):
         app = self._make_app(tmp_path)
-        app._handle_overlay_result({"font": "Courier"})
+        app._handle_overlay_result(FontChosen("Courier"))
         assert app._config._data["font_family"] == "Courier"
 
     def test_font_pick_persists(self, tmp_path):
         from writerdeck.core.ui_state import load_ui_state
 
         app = self._make_app(tmp_path)
-        app._handle_overlay_result({"font": "Courier"})
+        app._handle_overlay_result(FontChosen("Courier"))
         assert load_ui_state() == {"font_family": "Courier"}
 
     def test_font_pick_save_failure_shows_status(self, tmp_path):
         app = self._make_app(tmp_path)
         with patch("writerdeck.core.app.save_ui_state", side_effect=OSError("disk full")):
-            app._handle_overlay_result({"font": "Courier"})
+            app._handle_overlay_result(FontChosen("Courier"))
         assert app._config._data["font_family"] == "Courier"
         assert app._status.current == "Could not save font choice"
 
@@ -331,14 +332,14 @@ class TestOverlayDispatch:
         app._doc.load("hello world hello", "test")
         app._doc.cursor_line = 0
         app._doc.cursor_col = 0
-        app._handle_overlay_result({"find": "world"})
+        app._handle_overlay_result(Find("world"))
         assert app._doc.cursor_col == 6
         assert app._status.current == "Found at line 1"
 
     def test_handle_overlay_result_find_not_found(self, tmp_path):
         app = self._make_app(tmp_path)
         app._doc.load("hello", "test")
-        app._handle_overlay_result({"find": "xyz"})
+        app._handle_overlay_result(Find("xyz"))
         assert app._status.current == "Not found"
 
     def test_handle_overlay_result_replace(self, tmp_path):
@@ -346,7 +347,7 @@ class TestOverlayDispatch:
         app._doc.load("hello world", "test")
         app._doc.cursor_line = 0
         app._doc.cursor_col = 6
-        app._handle_overlay_result({"find": "world", "replace": "earth"})
+        app._handle_overlay_result(Find("world", "earth"))
         assert app._doc.text == "hello earth"
         assert app._status.current == "Replaced"
 
@@ -356,7 +357,7 @@ class TestOverlayDispatch:
         app._doc.load("the cat sat", "test")
         app._doc.cursor_line = 0
         app._doc.cursor_col = 0
-        app._handle_overlay_result({"find": "cat", "replace": "dog"})
+        app._handle_overlay_result(Find("cat", "dog"))
         assert app._doc.text == "the dog sat"
         assert app._status.current == "Replaced"
         # Cursor moved past the inserted text.
@@ -372,15 +373,15 @@ class TestOverlayDispatch:
         app._doc.load("the cat sat", "test")
         app._doc.cursor_line = 0
         app._doc.cursor_col = 0
-        app._handle_overlay_result({"find": "zzz", "replace": "dog"})
+        app._handle_overlay_result(Find("zzz", "dog"))
         assert app._doc.text == "the cat sat"
         assert app._status.current == "Not found"
         assert app._doc.undo() is False  # undo stack untouched
 
-    def test_handle_overlay_result_none(self, tmp_path):
+    def test_handle_overlay_result_cancelled(self, tmp_path):
         app = self._make_app(tmp_path)
         # Should not raise
-        app._handle_overlay_result(None)
+        app._handle_overlay_result(Cancelled())
 
     def test_handle_overlay_result_font_calls_on_exit(self, tmp_path):
         # BUG-10: font change must exit the outgoing mode and preserve index.
@@ -391,7 +392,7 @@ class TestOverlayDispatch:
         app._mode = app._modes[1]
         outgoing = app._mode
         outgoing.on_exit = MagicMock(wraps=outgoing.on_exit)
-        app._handle_overlay_result({"font": "Courier"})
+        app._handle_overlay_result(FontChosen("Courier"))
         outgoing.on_exit.assert_called_once()
         # Index preserved and a fresh mode instance is active at that index.
         assert app._mode_idx == 1
@@ -402,7 +403,7 @@ class TestOverlayDispatch:
         # BUG-10: in-mode scroll state survives a font change.
         app = self._make_app(tmp_path)
         app._mode._scroll_offset = 7
-        app._handle_overlay_result({"font": "Courier"})
+        app._handle_overlay_result(FontChosen("Courier"))
         assert app._mode._scroll_offset == 7
 
 
@@ -1005,7 +1006,7 @@ class TestSaveGuard:
     def test_save_as_oserror_shows_failure(self, tmp_path):
         app = _make_app_with(tmp_path)
         app._file_mgr.save = MagicMock(side_effect=OSError("read-only fs"))  # type: ignore[method-assign]
-        app._handle_overlay_result({"save_as": "newname"})
+        app._handle_overlay_result(SaveAs("newname"))
         assert app._status.current == "Save failed"
         # The doc name still updated even though the write failed.
         assert app._doc.name == "newname"

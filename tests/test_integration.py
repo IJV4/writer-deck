@@ -10,6 +10,7 @@ from writerdeck.modes.distraction_free import DistractionFreeMode
 from writerdeck.modes.file_picker import FilePickerOverlay
 from writerdeck.modes.find_overlay import FindOverlay
 from writerdeck.modes.font_picker import FontPickerOverlay
+from writerdeck.modes.results import Cancelled, Find, FontChosen, OpenDoc
 from writerdeck.modes.typewriter import TypewriterMode
 
 
@@ -114,12 +115,12 @@ class TestFontPicker:
         assert overlay._selected == 1
 
         result = overlay.handle_input(KeyAction.ENTER, "")
-        assert result == {"font": "DejaVuSansMono"}
+        assert result == FontChosen("DejaVuSansMono")
 
     def test_escape_cancels(self):
         overlay = FontPickerOverlay([("Hack", "Hack")])
         result = overlay.handle_input(KeyAction.ESCAPE, "")
-        assert result == {}
+        assert result == Cancelled()
 
 
 def _make_file_picker(docs: list[str]) -> FilePickerOverlay:
@@ -138,12 +139,12 @@ class TestFilePicker:
         overlay.handle_input(KeyAction.ARROW_DOWN, "")
         overlay.handle_input(KeyAction.ARROW_DOWN, "")
         result = overlay.handle_input(KeyAction.ENTER, "")
-        assert result == {"open_doc": "doc-3"}
+        assert result == OpenDoc("doc-3")
 
     def test_empty_list(self):
         overlay = _make_file_picker([])
         result = overlay.handle_input(KeyAction.ENTER, "")
-        assert result == {}  # empty list closes picker
+        assert result == Cancelled()  # empty list closes picker
 
 
 class TestFindOverlay:
@@ -153,7 +154,7 @@ class TestFindOverlay:
         for ch in "hello":
             overlay.handle_input(KeyAction.CHAR, ch)
         result = overlay.handle_input(KeyAction.ENTER, "")
-        assert result == {"find": "hello"}
+        assert result == Find("hello")
 
     def test_backspace(self):
         overlay = FindOverlay()
@@ -161,7 +162,7 @@ class TestFindOverlay:
         overlay.handle_input(KeyAction.CHAR, "b")
         overlay.handle_input(KeyAction.BACKSPACE, "")
         result = overlay.handle_input(KeyAction.ENTER, "")
-        assert result == {"find": "a"}
+        assert result == Find("a")
 
     def test_tab_switches_to_replace(self):
         overlay = FindOverlay()
@@ -172,12 +173,12 @@ class TestFindOverlay:
         for ch in "new":
             overlay.handle_input(KeyAction.CHAR, ch)
         result = overlay.handle_input(KeyAction.ENTER, "")
-        assert result == {"find": "old", "replace": "new"}
+        assert result == Find("old", "new")
 
     def test_escape(self):
         overlay = FindOverlay()
         result = overlay.handle_input(KeyAction.ESCAPE, "")
-        assert result == {}
+        assert result == Cancelled()
 
 
 class TestKeymapper:

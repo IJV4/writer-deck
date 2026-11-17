@@ -7,6 +7,7 @@ from writerdeck.modes.base_mode import RenderFrame
 from writerdeck.modes.file_picker import FilePickerOverlay
 from writerdeck.modes.find_overlay import FindOverlay
 from writerdeck.modes.font_picker import FontPickerOverlay
+from writerdeck.modes.results import Find
 
 
 def _base_frame() -> RenderFrame:
@@ -242,7 +243,7 @@ class TestFindOverlayRender:
         for ch in "new":
             overlay.handle_input(KeyAction.CHAR, ch)
         result = overlay.handle_input(KeyAction.ENTER, "")
-        assert result == {"find": "old", "replace": "new"}
+        assert result == Find("old", "new")
 
     def test_enter_with_empty_search_returns_none(self):
         overlay = FindOverlay()
@@ -270,7 +271,7 @@ class TestFindOverlayRender:
         overlay2.handle_input(KeyAction.CHAR, "y")
         overlay2.handle_input(KeyAction.BACKSPACE, "")
         result = overlay2.handle_input(KeyAction.ENTER, "")
-        assert result == {"find": "search", "replace": "x"}
+        assert result == Find("search", "x")
 
 
 def _colliding_picker(docs: list[str]) -> FilePickerOverlay:

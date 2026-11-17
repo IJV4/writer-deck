@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
 
 from writerdeck.input.keymapper import KeyAction
 from writerdeck.modes.base_mode import RenderFrame
 from writerdeck.modes.overlay import Overlay
+from writerdeck.modes.results import Cancelled, Deleted, OpenDoc, OverlayResult, Renamed
 
 _MOVE_HERE = "__move_here__"
 
@@ -95,7 +95,7 @@ class FilePickerOverlay(Overlay):
     # Input dispatch
     # ------------------------------------------------------------------
 
-    def handle_input(self, action: KeyAction, char: str) -> Any | None:
+    def handle_input(self, action: KeyAction, char: str) -> OverlayResult | None:
         self._error = ""
         if self._mode == "new_folder":
             return self._handle_new_folder(action, char)
@@ -111,11 +111,11 @@ class FilePickerOverlay(Overlay):
     # Normal mode
     # ------------------------------------------------------------------
 
-    def _handle_normal(self, action: KeyAction, char: str) -> Any | None:
+    def _handle_normal(self, action: KeyAction, char: str) -> OverlayResult | None:
         items = self._all_items()
 
         if action == KeyAction.ESCAPE:
-            return {}
+            return Cancelled()
 
         if action == KeyAction.ARROW_UP:
             self._selected = max(0, self._selected - 1)
@@ -127,7 +127,7 @@ class FilePickerOverlay(Overlay):
 
         if action == KeyAction.ENTER:
             if not items:
-                return {}
+                return Cancelled()
             name, is_dir = items[self._selected]
             if name == "..":
                 self._go_up()
@@ -135,7 +135,7 @@ class FilePickerOverlay(Overlay):
             if is_dir:
                 self._enter_folder(name)
                 return None
-            return {"open_doc": self._doc_path_for(name)}
+            return OpenDoc(self._doc_path_for(name))
 
         if char in ("n", "N"):
             self._mode = "new_folder"
@@ -168,7 +168,7 @@ class FilePickerOverlay(Overlay):
     # New folder mode
     # ------------------------------------------------------------------
 
-    def _handle_new_folder(self, action: KeyAction, char: str) -> Any | None:
+    def _handle_new_folder(self, action: KeyAction, char: str) -> OverlayResult | None:
         if action == KeyAction.ESCAPE:
             self._mode = "normal"
             self._text_input = ""
@@ -194,7 +194,7 @@ class FilePickerOverlay(Overlay):
     # Rename mode
     # ------------------------------------------------------------------
 
-    def _handle_rename(self, action: KeyAction, char: str) -> Any | None:
+    def _handle_rename(self, action: KeyAction, char: str) -> OverlayResult | None:
         if action == KeyAction.ESCAPE:
             self._mode = "normal"
             self._text_input = ""
@@ -214,7 +214,7 @@ class FilePickerOverlay(Overlay):
                     self._mode = "normal"
                     self._text_input = ""
                     self._refresh_entries()
-                    return {"renamed": {"from": old_name, "to": new_name}}
+                    return Renamed(old_name, new_name)
             self._mode = "normal"
             self._text_input = ""
             return None
@@ -230,7 +230,7 @@ class FilePickerOverlay(Overlay):
     # Delete confirm mode
     # ------------------------------------------------------------------
 
-    def _handle_delete(self, action: KeyAction, char: str) -> Any | None:
+    def _handle_delete(self, action: KeyAction, char: str) -> OverlayResult | None:
         if action == KeyAction.ESCAPE or char in ("n", "N"):
             self._mode = "normal"
             return None
@@ -239,14 +239,14 @@ class FilePickerOverlay(Overlay):
             self._delete_cb(name)
             self._mode = "normal"
             self._refresh_entries()
-            return {"deleted": name}
+            return Deleted(name)
         return None
 
     # ------------------------------------------------------------------
     # Move mode
     # ------------------------------------------------------------------
 
-    def _handle_move(self, action: KeyAction, char: str) -> Any | None:
+    def _handle_move(self, action: KeyAction, char: str) -> OverlayResult | None:
         items = self._move_items()
 
         if action == KeyAction.ESCAPE:
@@ -277,7 +277,7 @@ class FilePickerOverlay(Overlay):
                         return None
                     self._mode = "normal"
                     self._refresh_entries()
-                    return {"renamed": {"from": source, "to": new_name}}
+                    return Renamed(source, new_name)
                 self._mode = "normal"
                 return None
             if name == "..":

@@ -11,7 +11,7 @@ import socket
 import subprocess
 import threading
 import time
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, assert_never
 
 from writerdeck.core.config import get_config
 from writerdeck.core.document import Document
@@ -24,6 +24,17 @@ from writerdeck.input.keymapper import KeyAction
 from writerdeck.modes.base_mode import BaseMode
 from writerdeck.modes.dashboard import DashboardMode
 from writerdeck.modes.distraction_free import DistractionFreeMode
+from writerdeck.modes.results import (
+    Cancelled,
+    Deleted,
+    Find,
+    FontChosen,
+    JumpToLine,
+    OpenDoc,
+    OverlayResult,
+    Renamed,
+    SaveAs,
+)
 from writerdeck.modes.typewriter import TypewriterMode
 from writerdeck.utils.file_manager import FileManager
 from writerdeck.utils.perf import get_perf
@@ -495,7 +506,7 @@ class App:
             return True
         if action == KeyAction.OUTLINE:
             from writerdeck.modes.outline_overlay import OutlineOverlay
-            self._overlay = OutlineOverlay(self._doc._lines)
+            self._overlay = OutlineOverlay(self._doc.lines)
             self._refresh.request_full()
             return True
         if action == KeyAction.EXPORT_USB:
@@ -512,113 +523,135 @@ class App:
 
         return self._mode.handle_input(action, char, self._doc)
 
-    def _handle_overlay_result(self, result: Any) -> None:
+    def _handle_overlay_result(self, result: OverlayResult) -> None:
         """Process the result returned by an overlay on completion."""
-        if result is None:
+        match result:
+            case OpenDoc():
+                self._on_open_doc(result)
+            case SaveAs():
+                self._on_save_as(result)
+            case Renamed():
+                self._on_renamed(result)
+            case Deleted():
+                self._on_deleted(result)
+            case FontChosen():
+                self._on_font_chosen(result)
+            case JumpToLine():
+                self._on_jump_to_line(result)
+            case Find():
+                self._on_find(result)
+            case Cancelled():
+                pass
+            case _:
+                assert_never(result)
+
+    def _on_open_doc(self, result: OpenDoc) -> None:
+        name = result.name
+        self._file_mgr.force_autosave(self._doc)
+        self._session.persist(self._doc.word_count)
+        self._file_mgr.load(name, self._doc)
+        self._file_mgr.save_last_open(name)
+        self._session.start(self._doc.word_count)
+
+    def _on_save_as(self, result: SaveAs) -> None:
+        new_name = result.name
+        if self._file_mgr.exists(new_name):
+            from writerdeck.modes.save_name_overlay import SaveNameOverlay
+            self._status.show("Name already exists")
+            self._overlay = SaveNameOverlay(new_name)
             return
-        if isinstance(result, dict):
-            if "open_doc" in result:
-                name = result["open_doc"]
-                self._file_mgr.force_autosave(self._doc)
-                self._session.persist(self._doc.word_count)
-                self._file_mgr.load(name, self._doc)
-                self._file_mgr.save_last_open(name)
-                self._session.start(self._doc.word_count)
-            elif "save_as" in result:
-                new_name = result["save_as"]
-                if self._file_mgr.exists(new_name):
-                    from writerdeck.modes.save_name_overlay import SaveNameOverlay
-                    self._status.show("Name already exists")
-                    self._overlay = SaveNameOverlay(new_name)
-                    return
-                self._doc.name = new_name
-                try:
-                    self._file_mgr.save(self._doc)
-                    self._file_mgr.save_last_open(new_name)
-                    self._session.persist(self._doc.word_count)
-                    self._status.show("Saved")
-                except OSError as e:
-                    logger.warning("Save failed: %s", e)
-                    self._status.show("Save failed")
-                self._refresh.request_full()
-            elif "renamed" in result:
-                old = result["renamed"]["from"]
-                new = result["renamed"]["to"]
-                if self._doc.name == old:
-                    self._doc.name = new
-                    # Repoint .last_open so the renamed doc (not a stale name)
-                    # is reopened on next boot — mirrors open_doc/save_as/deleted.
-                    self._file_mgr.save_last_open(new)
-                from pathlib import Path as _Path
-                self._status.show(f"Renamed to {_Path(new).name}")
-            elif "deleted" in result:
-                name = result["deleted"]
-                if self._doc.name == name:
-                    new_name = self._file_mgr.new_document_name()
-                    self._doc.load("", new_name)
-                    self._file_mgr.save_last_open(new_name)
-                    self._session.start(0)
-                self._status.show("Deleted")
-            elif "font" in result:
-                logger.info("Font changed to: %s", result["font"])
-                # Preserve in-mode scroll state and cleanly exit the outgoing
-                # mode before rebuilding, then re-enter the same mode index.
-                # Also clear the font-dependent caches so old-font entries
-                # don't linger (see below).
-                scroll_offset = getattr(self._mode, "_scroll_offset", 0)
-                self._mode.on_exit()
-                self._config.set_runtime("font_family", result["font"])
-                try:
-                    save_ui_state({"font_family": result["font"]})
-                except OSError as exc:
-                    logger.warning("Could not save font choice: %s", exc)
-                    self._status.show("Could not save font choice")
-                # Both caches key on id(font); a font swap can let an evicted +
-                # GC'd font's id be reused, so clear the wrap/width caches AND
-                # the glyph-bitmap cache to avoid rendering stale glyphs.
-                from writerdeck.display.glyph_cache import clear_glyph_cache
-                from writerdeck.utils.text_wrapper import clear_wrap_cache
-                clear_wrap_cache()
-                clear_glyph_cache()
-                self._modes = self._build_modes()
-                self._mode = self._modes[self._mode_idx % len(self._modes)]
-                self._mode.on_enter()
-                # on_enter() resets scroll to 0; restore the prior offset.
-                if hasattr(self._mode, "_scroll_offset"):
-                    self._mode._scroll_offset = scroll_offset
-            elif "jump_to_line" in result:
-                self._doc.cursor_line = result["jump_to_line"]
-                self._doc.cursor_col = 0
-                self._doc.selection = None
-                self._mode._page_manual = False
-            elif "find" in result:
-                query = result["find"]
-                replace = result.get("replace")
-                if replace is not None:
-                    # Locate the match first (wrap-around handled by find_next),
-                    # move the cursor there, replace, then advance past the
-                    # inserted text. replace_at only edits (and touches the undo
-                    # stack) when the located text actually matches.
-                    pos = self._doc.find_next(
-                        query, self._doc.cursor_line, self._doc.cursor_col,
-                    )
-                    if pos is not None and self._doc.replace_at(
-                        pos[0], pos[1], query, replace
-                    ):
-                        self._doc.cursor_line = pos[0]
-                        self._doc.cursor_col = pos[1] + len(replace)
-                        self._status.show("Replaced")
-                    else:
-                        self._status.show("Not found")
-                else:
-                    pos = self._doc.find_next(
-                        query, self._doc.cursor_line, self._doc.cursor_col + 1,
-                    )
-                    if pos:
-                        self._doc.cursor_line, self._doc.cursor_col = pos
-                        self._status.show(f"Found at line {pos[0]+1}")
-                    else:
-                        self._status.show("Not found")
+        self._doc.name = new_name
+        try:
+            self._file_mgr.save(self._doc)
+            self._file_mgr.save_last_open(new_name)
+            self._session.persist(self._doc.word_count)
+            self._status.show("Saved")
+        except OSError as e:
+            logger.warning("Save failed: %s", e)
+            self._status.show("Save failed")
+        self._refresh.request_full()
+
+    def _on_renamed(self, result: Renamed) -> None:
+        old = result.old
+        new = result.new
+        if self._doc.name == old:
+            self._doc.name = new
+            # Repoint .last_open so the renamed doc (not a stale name)
+            # is reopened on next boot — mirrors open_doc/save_as/deleted.
+            self._file_mgr.save_last_open(new)
+        from pathlib import Path as _Path
+        self._status.show(f"Renamed to {_Path(new).name}")
+
+    def _on_deleted(self, result: Deleted) -> None:
+        name = result.name
+        if self._doc.name == name:
+            new_name = self._file_mgr.new_document_name()
+            self._doc.load("", new_name)
+            self._file_mgr.save_last_open(new_name)
+            self._session.start(0)
+        self._status.show("Deleted")
+
+    def _on_font_chosen(self, result: FontChosen) -> None:
+        logger.info("Font changed to: %s", result.family)
+        # Preserve in-mode scroll state and cleanly exit the outgoing
+        # mode before rebuilding, then re-enter the same mode index.
+        # Also clear the font-dependent caches so old-font entries
+        # don't linger (see below).
+        scroll_offset = self._mode.scroll_offset
+        self._mode.on_exit()
+        self._config.set_runtime("font_family", result.family)
+        try:
+            save_ui_state({"font_family": result.family})
+        except OSError as exc:
+            logger.warning("Could not save font choice: %s", exc)
+            self._status.show("Could not save font choice")
+        # Both caches key on id(font); a font swap can let an evicted +
+        # GC'd font's id be reused, so clear the wrap/width caches AND
+        # the glyph-bitmap cache to avoid rendering stale glyphs.
+        from writerdeck.display.glyph_cache import clear_glyph_cache
+        from writerdeck.utils.text_wrapper import clear_wrap_cache
+        clear_wrap_cache()
+        clear_glyph_cache()
+        self._modes = self._build_modes()
+        self._mode = self._modes[self._mode_idx % len(self._modes)]
+        self._mode.on_enter()
+        # on_enter() resets scroll to 0; restore the prior offset.
+        self._mode.scroll_offset = scroll_offset
+
+    def _on_jump_to_line(self, result: JumpToLine) -> None:
+        self._doc.cursor_line = result.line
+        self._doc.cursor_col = 0
+        self._doc.selection = None
+        self._mode.follow_cursor()
+
+    def _on_find(self, result: Find) -> None:
+        query = result.query
+        replace = result.replace
+        if replace is not None:
+            # Locate the match first (wrap-around handled by find_next),
+            # move the cursor there, replace, then advance past the
+            # inserted text. replace_at only edits (and touches the undo
+            # stack) when the located text actually matches.
+            pos = self._doc.find_next(
+                query, self._doc.cursor_line, self._doc.cursor_col,
+            )
+            if pos is not None and self._doc.replace_at(
+                pos[0], pos[1], query, replace
+            ):
+                self._doc.cursor_line = pos[0]
+                self._doc.cursor_col = pos[1] + len(replace)
+                self._status.show("Replaced")
+            else:
+                self._status.show("Not found")
+        else:
+            pos = self._doc.find_next(
+                query, self._doc.cursor_line, self._doc.cursor_col + 1,
+            )
+            if pos:
+                self._doc.cursor_line, self._doc.cursor_col = pos
+                self._status.show(f"Found at line {pos[0]+1}")
+            else:
+                self._status.show("Not found")
 
     def _switch_mode(self, direction: int) -> bool:
         self._mode.on_exit()
@@ -635,7 +668,7 @@ class App:
         with perf.time("total_frame"):
             with perf.time("render_frame"):
                 frame = self._mode.render(self._doc, self._session)
-            perf.record_gauge("doc_lines", len(self._doc._lines))
+            perf.record_gauge("doc_lines", self._doc.line_count)
 
             # Inject title bar
             if self._config.show_title_bar:

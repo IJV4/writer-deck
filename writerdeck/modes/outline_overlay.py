@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 from writerdeck.input.keymapper import KeyAction
 from writerdeck.modes.base_mode import RenderFrame
 from writerdeck.modes.overlay import Overlay
+from writerdeck.modes.results import Cancelled, JumpToLine, OverlayResult
 from writerdeck.utils.headings import HEADING_PREFIX, classify_line
 
 
@@ -23,12 +22,12 @@ class OutlineOverlay(Overlay):
             self._headings.append((idx, kind, text))
         self._selected = 0
 
-    def handle_input(self, action: KeyAction, char: str) -> Any | None:
+    def handle_input(self, action: KeyAction, char: str) -> OverlayResult | None:
         if action == KeyAction.ESCAPE:
-            return {}
+            return Cancelled()
         if not self._headings:
             if action == KeyAction.ENTER:
-                return {}
+                return Cancelled()
             return None
         if action == KeyAction.ARROW_UP:
             self._selected = max(0, self._selected - 1)
@@ -38,7 +37,7 @@ class OutlineOverlay(Overlay):
             return None
         if action == KeyAction.ENTER:
             doc_line_idx = self._headings[self._selected][0]
-            return {"jump_to_line": doc_line_idx}
+            return JumpToLine(doc_line_idx)
         return None
 
     def render(self, base_frame: RenderFrame) -> RenderFrame:

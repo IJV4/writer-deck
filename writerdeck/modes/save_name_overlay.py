@@ -2,25 +2,24 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 from writerdeck.input.keymapper import KeyAction
 from writerdeck.modes.base_mode import RenderFrame
 from writerdeck.modes.overlay import Overlay
+from writerdeck.modes.results import Cancelled, OverlayResult, SaveAs
 
 
 class SaveNameOverlay(Overlay):
     def __init__(self, default_name: str) -> None:
         self._name = default_name
 
-    def handle_input(self, action: KeyAction, char: str) -> Any | None:
+    def handle_input(self, action: KeyAction, char: str) -> OverlayResult | None:
         if action == KeyAction.ESCAPE:
-            return {}  # cancelled — don't save
+            return Cancelled()  # don't save
         if action == KeyAction.ENTER:
             name = self._name.strip()
             if name:
-                return {"save_as": name}
-            return {}
+                return SaveAs(name)
+            return Cancelled()
         if action == KeyAction.BACKSPACE:
             self._name = self._name[:-1]
             return None
