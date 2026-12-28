@@ -9,7 +9,7 @@ No notifications. No browser. Just writing.
   <img src="docs/media/demo.gif" alt="Typing in distraction-free mode, then switching to the dashboard" width="440">
 </p>
 
-The screens above are not photos or mockups. They come from the app's own render pipeline: a null display driver saves every frame as a PNG, which is also how the 877-test suite runs in under five seconds without the hardware.
+The screens above are not photos or mockups. They come from the app's own render pipeline: a null display driver saves every frame as a PNG, which is also how the 953-test suite runs in seconds without the hardware.
 
 | Distraction-free (headings styled as you write) | Dashboard (words, session, daily goal) |
 |---|---|
@@ -270,7 +270,7 @@ writer-deck/
 │       ├── platform.py         # Pi vs desktop detection
 │       ├── power.py            # PiSugar battery
 │       └── file_manager.py     # Save, load, autosave
-├── tests/                      # 900+ pytest tests
+├── tests/                      # 950+ pytest tests
 └── lib/waveshare_epd/          # Waveshare driver (vendored)
 ```
 
